@@ -134,13 +134,19 @@ const handlers = {
     Object.entries(fields).forEach(([k, v]) => { if (v !== undefined && k !== "id" && k !== "type") card[k] = v; });
     return card;
   },
-  move_card: ({ card_id, to_column, position }) => {
-    const found = findCard(card_id);
-    const [board, fromCol, card] = found;
+  move_card: ({ card_id, to_column, position, to_board }) => {
+    const [srcBoard, fromCol, card] = findCard(card_id);
     fromCol.cards = fromCol.cards.filter((c) => c.id !== card_id);
+    const board = to_board ? findBoard(to_board) : srcBoard;
     const toCol = board.columns.find((c) => c.id === to_column);
-    const pos = position == null ? toCol.cards.length : position;
-    toCol.cards.splice(pos, 0, card);
+    const siblings = toCol.cards.filter((c) => c.id !== card_id);
+    const pos = position == null || position >= siblings.length ? siblings.length : position;
+    siblings.splice(pos, 0, card);
+    toCol.cards = siblings;
+    if (board !== srcBoard) {
+      card.board_id = board.id;
+      card.number = allCards().length;
+    }
     card.column_id = to_column;
     reindex(toCol.cards);
     return card;

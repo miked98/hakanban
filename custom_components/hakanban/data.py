@@ -442,9 +442,17 @@ class HakanbanData:
     ) -> dict[str, Any]:
         card = self._require_card(card_id)
         from_column = card["column_id"]
+        from_board = self._require_board(card["board_id"])
         board_id = to_board or card["board_id"]
         board = self._require_board(board_id)
         self._column(board, to_column)  # validate target exists
+
+        if board_id != card["board_id"]:
+            # Card numbers and labels are per board: renumber, and carry labels over by name
+            # (creating any that the destination board does not have yet).
+            board["card_seq"] = board.get("card_seq", 0) + 1
+            card["number"] = board["card_seq"]
+            card["labels"] = self._carry_labels(from_board, board, card.get("labels", []))
 
         card["board_id"] = board_id
         card["column_id"] = to_column
@@ -468,6 +476,32 @@ class HakanbanData:
             },
         )
         return card
+
+    @staticmethod
+    def _carry_labels(src: dict[str, Any], dst: dict[str, Any], label_ids: list[str]) -> list[str]:
+        """Map label ids of ``src`` to the matching labels of ``dst`` (same name; unnamed: same colour)."""
+        src_defs = {l["id"]: l for l in src.get("label_defs", [])}
+        dst_defs = dst.setdefault("label_defs", [])
+        out: list[str] = []
+        for lid in label_ids:
+            label = src_defs.get(lid)
+            if label is None:
+                continue
+            name = (label.get("name") or "").strip().lower()
+            match = next(
+                (
+                    d for d in dst_defs
+                    if (d.get("name") or "").strip().lower() == name
+                    and (name or d.get("color") == label.get("color"))
+                ),
+                None,
+            )
+            if match is None:
+                match = {"id": _uid(), "name": label.get("name", ""), "color": label.get("color")}
+                dst_defs.append(match)
+            if match["id"] not in out:
+                out.append(match["id"])
+        return out
 
     @_undoable
     def delete_card(self, card_id: str) -> None:

@@ -546,6 +546,7 @@ export class HakanbanPanel extends HTMLElement {
     if (!this._boardEl) return;
     const board = this._activeBoard();
     this._boardEl.filter = { query: this._query, labels: this._labels, members: this._members, due: this._due };
+    this._boardEl.allBoards = this._data?.boards || [];
     this._boardEl.board = board;
   }
 }

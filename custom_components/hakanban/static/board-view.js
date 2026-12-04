@@ -540,6 +540,7 @@ export class HakanbanBoard extends HTMLElement {
       board: this._board,
       api: this._api,
       hass: this._hass,
+      boards: this.allBoards,
       insets: this.insets,
       onClose: () => {
         this._openCardId = null;
@@ -570,7 +571,7 @@ export class HakanbanBoard extends HTMLElement {
 
   _syncModal() {
     if (!this._openCardId || !this._modal) return;
-    this._modal.update(this._findCard(this._openCardId), this._board);
+    this._modal.update(this._findCard(this._openCardId), this._board, this.allBoards);
   }
 }
 

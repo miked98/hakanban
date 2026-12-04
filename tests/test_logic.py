@@ -254,6 +254,26 @@ def run():
     cm = mgr.add_comment(cc["id"], "hi", author="Alex")
     check("comment keeps the given author", cm["author"] == "Alex")
 
+    # Moving a card to another board renumbers it and carries its labels over by name.
+    sb = mgr.create_board("Source", seed=True)["id"]
+    db_ = mgr.create_board("Dest", seed=True)["id"]
+    sl_home = mgr.create_label(sb, "Home", "#4bce97")["id"]
+    sl_plain = mgr.create_label(sb, "", "#579dff")["id"]
+    dl_home = mgr.create_label(db_, "home", "#111111")["id"]
+    scol, dcol = mgr.boards[sb]["columns"][0]["id"], mgr.boards[db_]["columns"][1]["id"]
+    mgr.create_card(db_, dcol, "Existing")  # takes number 1 in dest
+    mv = mgr.create_card(sb, scol, "Travels", labels=[sl_home, sl_plain])
+    mgr.move_card(mv["id"], dcol, to_board=db_)
+    moved = mgr.cards[mv["id"]]
+    check("cross-board move changes board and column", moved["board_id"] == db_ and moved["column_id"] == dcol)
+    check("cross-board move renumbers (no duplicate number)", moved["number"] == 2 and sorted(c["number"] for c in mgr.cards_in_board(db_)) == [1, 2])
+    check("named label maps to the existing label of the same name", dl_home in moved["labels"])
+    new_ids = [l for l in moved["labels"] if l != dl_home]
+    check("missing label is created in the destination", len(new_ids) == 1 and any(l["id"] == new_ids[0] and l["color"] == "#579dff" for l in mgr.boards[db_]["label_defs"]))
+    check("source board no longer has the card", all(c["id"] != mv["id"] for c in mgr.cards_in_board(sb)))
+    mgr.undo()
+    check("undo restores the card on the source board", mgr.cards[mv["id"]]["board_id"] == sb and mgr.cards[mv["id"]]["number"] == 1)
+
     failed = [n for n, ok in RESULTS if not ok]
     print()
     print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")

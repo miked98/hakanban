@@ -48,9 +48,10 @@ export class HakanbanCardDetail extends HTMLElement {
     document.removeEventListener("keydown", this._escape);
   }
 
-  setContext({ card, board, api, hass, insets, onClose }) {
+  setContext({ card, board, boards, api, hass, insets, onClose }) {
     this._card = card;
     this._board = board;
+    this._boards = boards || [board];
     this._api = api;
     this._hass = hass;
     this._onClose = onClose;
@@ -62,9 +63,10 @@ export class HakanbanCardDetail extends HTMLElement {
     this.render();
   }
 
-  update(card, board) {
+  update(card, board, boards) {
     this._card = card;
     this._board = board;
+    if (boards) this._boards = boards;
     if (!card) return this._close();
     this.render();
     if (this._popRefresh) this._popRefresh();
@@ -632,20 +634,56 @@ export class HakanbanCardDetail extends HTMLElement {
   }
 
   _movePop(anchor) {
+    // Destination picker: board, list and position (like Trello). Other boards are supported.
+    const sel = { board: this._board.id, col: this._card.column_id, pos: null };
     this._pop(anchor, {
       title: "Move card",
+      noRefresh: true,
       draw: (body, close) => {
-        body.innerHTML = `<div class="hk-pick">${(this._board.columns || [])
-          .map(
-            (col) => `<button class="hk-pick-row" data-col="${col.id}"><span>${escapeHtml(col.title)}</span>${col.id === this._card.column_id ? `<em class="hk-muted">current</em>` : ""}</button>`
-          )
-          .join("")}</div>`;
-        body.querySelectorAll("[data-col]").forEach((b) =>
-          b.addEventListener("click", () => {
-            if (b.dataset.col !== this._card.column_id) this._api.moveCard(this._card.id, b.dataset.col);
+        const render = () => {
+          const boards = this._boards?.length ? this._boards : [this._board];
+          const board = boards.find((b) => b.id === sel.board) || this._board;
+          const cols = board.columns || [];
+          if (!cols.find((x) => x.id === sel.col)) sel.col = cols[0]?.id;
+          const col = cols.find((x) => x.id === sel.col);
+          const sameList = sel.col === this._card.column_id && board.id === this._board.id;
+          const count = (col?.cards || []).filter((x) => x.id !== this._card.id).length + 1;
+          const current = sameList ? Math.max(1, (col.cards || []).findIndex((x) => x.id === this._card.id) + 1) : count;
+          if (sel.pos == null || sel.pos > count) sel.pos = current;
+          const opt = (value, label, on) => `<option value="${escapeHtml(value)}" ${on ? "selected" : ""}>${escapeHtml(label)}</option>`;
+          body.innerHTML = `
+            <label class="hk-field">Board
+              <select class="hk-input" data-board>${boards.map((b) => opt(b.id, b.id === this._board.id ? `${b.title} (current)` : b.title, b.id === sel.board)).join("")}</select>
+            </label>
+            <div class="hk-row-2">
+              <label class="hk-field">List
+                <select class="hk-input" data-col>${cols.map((x) => opt(x.id, x.title, x.id === sel.col)).join("")}</select>
+              </label>
+              <label class="hk-field">Position
+                <select class="hk-input" data-pos>${Array.from({ length: count }, (_, i) => opt(String(i + 1), String(i + 1), i + 1 === sel.pos)).join("")}</select>
+              </label>
+            </div>
+            <button class="hk-btn block" data-go ${cols.length ? "" : "disabled"}>Move</button>
+            ${cols.length ? "" : '<p class="hk-muted">That board has no lists yet.</p>'}`;
+          body.querySelector("[data-board]").addEventListener("change", (e) => {
+            sel.board = e.target.value;
+            sel.col = null;
+            sel.pos = null;
+            render();
+          });
+          body.querySelector("[data-col]").addEventListener("change", (e) => {
+            sel.col = e.target.value;
+            sel.pos = null;
+            render();
+          });
+          body.querySelector("[data-pos]").addEventListener("change", (e) => (sel.pos = Number(e.target.value)));
+          body.querySelector("[data-go]").addEventListener("click", () => {
+            const otherBoard = sel.board !== this._board.id;
+            this._api.moveCard(this._card.id, sel.col, sel.pos - 1, otherBoard ? sel.board : undefined);
             close();
-          })
-        );
+          });
+        };
+        render();
       },
     });
   }

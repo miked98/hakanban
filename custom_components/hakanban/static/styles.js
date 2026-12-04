@@ -126,6 +126,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hk-switch-tab:hover { background: rgba(255,255,255,.14); }
 .hk-switch-tab.active { background: rgba(255,255,255,.95); color: #172b4d; }
 .hk-switch-tab.add { padding-left: 10px; }
+.hk-row-2 { display: grid; grid-template-columns: 1fr 88px; gap: 8px; }
+select.hk-input { appearance: auto; padding: 6px 8px; height: 34px; }
 .hk-inset-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hk-inset-row .hk-input { padding: 4px 8px; }
 

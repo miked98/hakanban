@@ -39,7 +39,8 @@ the same time.
 
 **Cards**
 - Covers (colour or image), **labels** (create/edit/delete per board), **members** (Home Assistant `person` entities, shown as avatars), **due dates** with complete checkbox and overdue/soon states.
-- **Markdown description**, **checklists** with progress bar, **comments & activity**, **attachments**, copy, move, archive.
+- **Markdown description**, **checklists** with progress bar, **comments & activity**, **attachments**, copy, archive.
+- **Move** a card to any list, position or **another board** (Trello-style picker). Moving to another board renumbers the card and carries its labels over by name, creating missing ones.
 - Cards with a due date also surface on the board's native HA **`calendar` entity**.
 
 **Look & feel**

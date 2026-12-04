@@ -88,6 +88,19 @@ with sync_playwright() as pw:
             check("list collapses", deep(pg, "b.shadowRoot.querySelectorAll('.hk-collapsed').length") == 1)
             pg.screenshot(path=str(OUT / "collapsed.png"))
             pg.locator("hakanban-panel >> hakanban-board >> [data-act=expand]").click()
+            # move a card to the other board through the card back
+            pg.locator("hakanban-panel >> hakanban-board >> .hk-card", has_text="Wait for parcel").click()
+            pg.wait_for_selector("hakanban-card-detail >> .hk-cardback")
+            pg.locator("hakanban-card-detail >> .hk-side-btn[data-act=move]").click()
+            pg.locator("hakanban-card-detail >> select[data-board]").select_option(label="Groceries")
+            pg.screenshot(path=str(OUT / "move-board.png"))
+            check("move popover lists the other board's lists", pg.locator("hakanban-card-detail >> select[data-col] option").all_inner_texts() == ["Needed"])
+            pg.locator("hakanban-card-detail >> [data-go]").click()
+            pg.wait_for_timeout(200)
+            state = pg.evaluate("window.__mockHass.connection.sendMessagePromise({type:'hakanban/get'})")
+            groceries = [b for b in state["boards"] if b["title"] == "Groceries"][0]
+            check("card moved to the other board", [c["title"] for c in groceries["columns"][0]["cards"]] == ["Wait for parcel from DHL"])
+            check("card back closes after moving away", pg.locator("hakanban-card-detail").count() == 0)
             # add card via composer, with multi-line paste
             pg.locator("hakanban-panel >> hakanban-board >> .hk-addcard").first.click()
             pg.keyboard.type("Call the plumber")
