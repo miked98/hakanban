@@ -25,8 +25,8 @@ def check(name, cond):
 def run():
     p = lambda t, **k: C.parse(t, TODAY, **k)
 
-    r = p("Buy milk #home @mike due:tomorrow >Doing")
-    check("card tokens parsed", r[0].title == "Buy milk" and r[0].labels == ["home"] and r[0].people == ["mike"]
+    r = p("Buy milk #home @alex due:tomorrow >Doing")
+    check("card tokens parsed", r[0].title == "Buy milk" and r[0].labels == ["home"] and r[0].people == ["alex"]
           and r[0].due == "2026-12-05" and r[0].column == "Doing")
     check("multi-line -> multi cards", [c.title for c in p("Eggs\nBread\n\nButter")] == ["Eggs", "Bread", "Butter"])
     check("invalid due stays in title", p("Pay due:soonish")[0].title == "Pay due:soonish" and p("Pay due:soonish")[0].due is None)
@@ -84,8 +84,8 @@ def run():
     check("/kanban find / labels / add parse", t("/kanban find milk") == C.Command("find", "milk") and t("/kanban labels") == C.Command("labels", "")
           and t("/kanban add Buy milk") == C.Command("add", "Buy milk") and t("/kanban add") == C.Command("add", ""))
 
-    q = C.parse_list_args("#home @mike due:overdue is:all milk", TODAY)
-    check("list args parsed", q.labels == ["home"] and q.people == ["mike"] and q.due == "overdue" and q.status == "all" and q.text == "milk" and q.filtered)
+    q = C.parse_list_args("#home @alex due:overdue is:all milk", TODAY)
+    check("list args parsed", q.labels == ["home"] and q.people == ["alex"] and q.due == "overdue" and q.status == "all" and q.text == "milk" and q.filtered)
     check("plain list args", not C.parse_list_args("doing", TODAY).filtered and C.parse_list_args("doing", TODAY).text == "doing")
     check("due words and dates", C.parse_list_args("due:today", TODAY).due == "today" and C.parse_list_args("due:friday", TODAY).due == "2026-12-11"
           and C.parse_list_args("due:week", TODAY).due == "week")

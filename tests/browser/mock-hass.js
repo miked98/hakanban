@@ -34,12 +34,12 @@ function makeSeed() {
   const cl = (title, items) => ({ id: uid(), title, items: items.map(([t, d]) => ({ id: uid(), text: t, done: d })) });
   const d = (days) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
   board.columns[0].cards = [
-    mk("c1", "Buy groceries for the weekend", { labels: ["green"], assignees: ["person.mike"], due: d(0), checklists: [cl("Shopping", [["Milk", true], ["Eggs", true], ["Bread", false], ["Coffee", false]])] }),
-    mk("c1", "Fix the leaking tap in the bathroom", { labels: ["orange", "red"], due: d(-2), description: "Needs a new washer.\n\n- measure\n- buy part" , assignees: ["person.lisa"]}),
-    mk("c1", "Plan summer holiday", { labels: ["purple", "blue"], cover: "#9f8fef", description: "Look at **flights** and hotels", comments: [{ id: "x1", author: "Mike", ts: "2026-06-02T09:00:00", text: "Maybe Italy?" }] }),
+    mk("c1", "Buy groceries for the weekend", { labels: ["green"], assignees: ["person.alex"], due: d(0), checklists: [cl("Shopping", [["Milk", true], ["Eggs", true], ["Bread", false], ["Coffee", false]])] }),
+    mk("c1", "Fix the leaking tap in the bathroom", { labels: ["orange", "red"], due: d(-2), description: "Needs a new washer.\n\n- measure\n- buy part" , assignees: ["person.sam"]}),
+    mk("c1", "Plan summer holiday", { labels: ["purple", "blue"], cover: "#9f8fef", description: "Look at **flights** and hotels", comments: [{ id: "x1", author: "Alex", ts: "2026-06-02T09:00:00", text: "Maybe Italy?" }] }),
   ];
   board.columns[1].cards = [
-    mk("c2", "Renew car insurance", { labels: ["yellow"], due: d(3), assignees: ["person.mike", "person.lisa"] }),
+    mk("c2", "Renew car insurance", { labels: ["yellow"], due: d(3), assignees: ["person.alex", "person.sam"] }),
     mk("c2", "Paint the guest room", { cover: "linear-gradient(135deg,#f093fb,#f5576c)", checklists: [cl("Steps", [["Tape", true], ["Prime", true], ["Paint", true]])] }),
   ];
   board.columns[2].cards = [mk("c3", "Wait for parcel from DHL")];
@@ -228,8 +228,8 @@ window.__mockHass = {
     },
   },
   states: {
-    "person.mike": { entity_id: "person.mike", state: "home", attributes: { friendly_name: "Mike" } },
-    "person.lisa": { entity_id: "person.lisa", state: "home", attributes: { friendly_name: "Lisa Meyer" } },
+    "person.alex": { entity_id: "person.alex", state: "home", attributes: { friendly_name: "Alex" } },
+    "person.sam": { entity_id: "person.sam", state: "home", attributes: { friendly_name: "Sam Taylor" } },
   },
   themes: { darkMode: new URLSearchParams(location.search).get("theme") === "dark" },
 };

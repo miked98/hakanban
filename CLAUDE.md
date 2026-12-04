@@ -23,9 +23,15 @@ custom_components/hakanban/      # the HA integration (Python)
   calendar.py      # one CalendarEntity per board (a view; dated cards -> events)
   websocket_api.py # hakanban/* WS commands + hakanban/subscribe live stream
   services.py(.yaml) config_flow.py frontend.py manifest.json
+  assets.py        # serves static/ with fingerprinted imports + no-cache (cache busting)
+  commands.py      # pure WhatsApp command parser/formatter (no HA imports, unit tested)
+  whatsapp_bridge.py # glue to the `whatsapp` integration: inbound commands, photos, digest, reminders
   static/          # vanilla-JS web components — NO BUILD STEP (see below)
+    hakanban-panel.js board-view.js card-detail.js  # panel shell, lists/cards, card back
+    drag.js ui.js icons.js util.js styles.js api.js # pointer DnD, popovers, SVG icons, helpers, CSS, WS wrapper
 docs/PROTOCOL.md   # the shared contract (data model, WS schemas, events, services, entities)
-tests/             # plain `python3 tests/*.py` (HA is stubbed, real package modules loaded)
+tests/             # plain `python3 tests/test_*.py` (HA is stubbed, real package modules loaded)
+tests/browser/     # mock-hass harness + Playwright smoke tests (smoke.py, served_check.py)
 ```
 
 ## Architecture (the rules that matter)
@@ -59,9 +65,10 @@ tests/             # plain `python3 tests/*.py` (HA is stubbed, real package mod
 
 - Run: `python3 tests/test_logic.py` and `python3 tests/test_calendar.py` (no pytest, no HA install —
   they stub `homeassistant.*` and load the real package modules via importlib).
-- `tests/browser/` is a manual mock-hass harness for poking the panel in a browser.
-- Backend/logic changes: add a `check(...)` to `test_logic.py`. Frontend-only changes can't be unit
-  tested here — run the suites anyway to prove the backend is intact, and say so.
+- `tests/browser/` is a mock-hass harness (open `index.html` by hand) plus automated Playwright checks.
+- Backend/logic changes: add a `check(...)` to `test_logic.py`; WhatsApp parsing in `test_commands.py`, bridge behaviour in `test_bridge.py`.
+- Frontend changes: run `tests/browser/smoke.py` (Playwright) and look at the screenshots. Run the Python suites too, to prove the
+  backend is intact.
 
 ## Dev / release workflow
 

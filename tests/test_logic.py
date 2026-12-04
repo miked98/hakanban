@@ -251,8 +251,8 @@ def run():
     check("update_card clears due on explicit None", mgr.cards[cc["id"]]["due"] is None)
     check("update_card clears cover on explicit None", mgr.cards[cc["id"]]["cover"] is None)
     check("update_card ignores None title", mgr.cards[cc["id"]]["title"] == "Dated")
-    cm = mgr.add_comment(cc["id"], "hi", author="Mike")
-    check("comment keeps the given author", cm["author"] == "Mike")
+    cm = mgr.add_comment(cc["id"], "hi", author="Alex")
+    check("comment keeps the given author", cm["author"] == "Alex")
 
     failed = [n for n, ok in RESULTS if not ok]
     print()

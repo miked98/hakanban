@@ -48,13 +48,15 @@ export class HakanbanCardDetail extends HTMLElement {
     document.removeEventListener("keydown", this._escape);
   }
 
-  setContext({ card, board, api, hass, onClose }) {
+  setContext({ card, board, api, hass, insets, onClose }) {
     this._card = card;
     this._board = board;
     this._api = api;
     this._hass = hass;
     this._onClose = onClose;
     this.dataset.theme = isDark(hass, this) ? "dark" : "light";
+    this.style.setProperty("--hk-safe-top", `${Math.round(insets?.top || 0)}px`);
+    this.style.setProperty("--hk-safe-bottom", `${Math.round(insets?.bottom || 0)}px`);
     this._people = listPeople(hass);
     this._lastKey = null;
     this.render();

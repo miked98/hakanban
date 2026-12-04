@@ -1,6 +1,6 @@
 # Hakanban
 
-> **Fork notice:** this is a fork of [neilellis/hakanban](https://github.com/neilellis/hakanban) with a Trello-cloud style UI (v0.2), attachments and a WhatsApp bridge.
+> **Fork notice:** this is a fork of [neilellis/hakanban](https://github.com/neilellis/hakanban) (MIT) with a Trello-cloud style UI, attachments, phone support and a WhatsApp bridge (v0.2).
 
 **A Trello-style Kanban board that lives *inside* Home Assistant.**
 
@@ -28,36 +28,32 @@ the same time.
 
 ## Features
 
-v1 ships the **Core + multi-line paste** scope:
+**Board**
+- **Boards** with their own background (gradient presets) and label palette; a bottom board switcher; board menu (background, rename, delete).
+- **Lists** — create, rename (click the title), reorder by dragging, collapse, delete.
+- **Pointer-based drag & drop** for cards and lists — works with mouse, pen and touch, with a tilted ghost card, a placeholder and edge auto-scroll. No build step, no external library.
+- **Quick edit** (pencil on hover): rename, open, archive or delete a card in place.
+- **Multi-line paste → many cards**: paste newline-separated text into the composer to get one card per line.
+- **Search** and **filters** by label, member and due date; **undo / redo** (`Ctrl`/`⌘`+`Z`, `Ctrl`/`⌘`+`Shift`+`Z`) across the whole store, including changes made via services or Assist.
+- Keyboard shortcuts: `/` search · `f` filters · `n` new card · `Esc` close.
 
-- **Boards** — multiple boards, each with its own background/theme and label palette.
-  Rename a board with the toolbar's ✎ button; titles are kept unique automatically.
-- **Lists / columns** — create, rename, reorder, archive.
-- **Cards** — create, edit, archive, with **markdown descriptions**.
-- **Drag and drop** — move cards within a column and between columns, and reorder columns by
-  dragging their headers (native HTML5 drag-and-drop — no build step, no external library).
-- **Labels** — colour + name per board, with **filter-by-label**.
-- **Due dates** — with a due-complete checkbox. Cards with a due date also surface on the
-  board's native HA **`calendar` entity**, so dated tasks appear in Home Assistant's Calendar
-  panel and dashboard card.
-- **Comments / activity** on a card.
-- **Multi-line paste → many cards** — paste newline-separated text into the composer and get
-  one card per non-empty line, created in order in a single batched call.
-- **Search** across cards.
-- **Undo / redo** — store-wide history with toolbar buttons and `Ctrl`/`⌘`+`Z` /
-  `Ctrl`/`⌘`+`Shift`+`Z` shortcuts; reverts any change, including ones made via services or Assist.
-- **Full-page sidebar panel** (the drag-drop app, auto-registered — no manual Lovelace
-  resource) **+** an **embeddable Lovelace card** for dashboards.
+**Cards**
+- Covers (colour or image), **labels** (create/edit/delete per board), **members** (Home Assistant `person` entities, shown as avatars), **due dates** with complete checkbox and overdue/soon states.
+- **Markdown description**, **checklists** with progress bar, **comments & activity**, **attachments**, copy, move, archive.
+- Cards with a due date also surface on the board's native HA **`calendar` entity**.
+
+**Look & feel**
+- Trello-cloud style UI: translucent header, rounded lists, label chips, icon badges, covers, avatars.
+- **Light / dark** follows Home Assistant's theme mode; accent colour can be overridden with `--hakanban-accent`.
+- **Phone friendly**: snap-scrolling lists, touch dragging, and automatic spacing for the status and gesture bars (measured at runtime; manual override in the board menu → *Phone spacing*).
+- A full-page **sidebar panel** (auto-registered) **+** an **embeddable Lovelace card**.
+
+**Home Assistant native**
+- One `todo` entity per list, one `calendar` per board — works with the To-do card, Assist and `todo.*` services.
+- `hakanban.*` services and bus events for automations (see below).
+- Optional **WhatsApp bridge** (see below).
 
 ---
-
-## What's new in this fork (0.2)
-
-- **Trello-cloud look**: translucent header, board backgrounds (gradients), rounded lists, card covers, label chips, member avatars (HA `person` entities), icon badges, bottom board switcher, dark mode that follows Home Assistant.
-- **Pointer-based drag & drop** (works on touch), tilted ghost card + placeholder, auto-scroll, collapsible lists, quick edit, list menu.
-- **Card back** with sidebar actions: members, labels (create/edit), checklist with progress, dates, cover, attachments, move, copy, archive; comments & activity.
-- **Filters** by label, member and due date; keyboard shortcuts (`/` search, `f` filters, `n` new card, `Ctrl+Z` undo).
-- **WhatsApp bridge**: add cards and run commands by WhatsApp message, photos become attachments, morning digest and due reminders. See below.
 
 ## WhatsApp
 
@@ -68,16 +64,21 @@ Hakanban only reacts to messages that **mention it**: they must start with `/kan
 Open **Settings → Devices & Services → Hakanban → Configure**, enable the bridge, set the trigger word, and list the allowed numbers (comma separated, with country code) and/or group IDs (`…@g.us`). Optional: default board/list, morning digest time (`HH:MM`), due reminders, and "also accept messages without the mention word in direct chats".
 
 ```
-/kanban Buy milk #home @mike due:friday >Doing      add a card (more lines = more cards)
+/kanban Buy milk #home @alex due:friday >Doing      add a card (more lines = more cards)
 /kanban list                                          all lists
 /kanban list doing                                    one list
-/kanban list #home @mike due:overdue                  filter: #label @person due:overdue|today|week|none|<date> is:done|open|all, or words
+/kanban list #home @alex due:overdue                  filter: #label @person due:overdue|today|week|none|<date> is:done|open|all, or words
 /kanban find milk                                     search title/description
 /kanban today · overdue · show 12
 /kanban done 12 · undone 12 · move 12 doing · due 12 friday|none · comment 12 text
 /kanban boards · board <name> · labels · help
 ```
-A photo with the caption `/kanban <title>` becomes a card with the picture attached. German aliases (`heute`, `erledigt`, `liste`, `suche`, …) work too.
+A photo with the caption `/kanban <title>` becomes a card with the picture attached (stored in `/config/www/hakanban/`). German aliases (`heute`, `erledigt`, `liste`, `suche`, …) work too.
+
+Notes:
+- Only the numbers / group IDs you list are served; messages from anyone else are ignored.
+- Replies go to the chat the message came from; the morning digest and due reminders go to the listed phone numbers.
+- The text of an incoming message is read from the event's `content` field (older versions of the WhatsApp integration used `text`/`message`; both work).
 
 ## Installation
 
@@ -87,7 +88,7 @@ Hakanban is distributed as a **custom repository**:
 
 1. Open **HACS** in Home Assistant.
 2. Click the **three-dot menu** (top right) → **Custom repositories**.
-3. Add the repository URL `https://github.com/neilellis/hakanban`, choose category
+3. Add the repository URL `https://github.com/miked98/hakanban`, choose category
    **Integration**, and click **Add**.
 4. Find **Hakanban** in the list and click **Install**.
 5. **Restart** Home Assistant.
@@ -116,7 +117,8 @@ Open the **Hakanban** panel from the sidebar:
   headers.
 - **Bulk-create:** paste a multi-line block (e.g. a shopping list) into the card composer —
   each non-empty line becomes its own card, in order.
-- **Filter by label** and **search** to find cards quickly.
+- **Filter** by label, member or due date and **search** to find cards quickly.
+- Use the **⋯** menu for the background, renaming and the phone spacing override.
 
 ### Embeddable Lovelace card
 
@@ -197,7 +199,7 @@ automation:
         event_data:
           to_column: <done_column_id>
     actions:
-      - action: notify.mobile_app_neil
+      - action: notify.mobile_app_<your_phone>
         data:
           title: "Kanban"
           message: "A card was moved to Done."
@@ -230,7 +232,7 @@ from a script — are in **[docs/automations.md](docs/automations.md)**.
 ## Architecture
 
 A **single JSON store** (`.storage/hakanban.json`, schema `version: 1`) is the **source of
-truth** for the entire board model — boards, columns, cards, labels, comments. A central
+truth** for the entire board model — boards, columns, cards, labels, comments, checklists, attachments. A central
 `HakanbanData` manager owns every mutation: it persists the change, fires the relevant HA
 event, pushes a live update to connected panels over the websocket, and writes state on the
 affected `todo` entities.
@@ -242,24 +244,61 @@ read and write the same data, so the native HA todo card, Assist, the `todo.*` s
 The full data model, websocket command schemas, event payloads and service signatures are
 documented in **[docs/PROTOCOL.md](docs/PROTOCOL.md)**.
 
+The frontend files are served by a small view with `Cache-Control: no-cache` and content-fingerprinted
+imports (`assets.py`), so an update is picked up without clearing browser or app caches.
+
 ---
 
 ## Roadmap
 
-- [ ] Checklists UI (the store already reserves `checklists`)
-- [ ] Attachments
+- [x] Checklists UI
+- [x] Attachments (links and WhatsApp photos)
+- [x] Members (Home Assistant `person` entities)
+- [x] Calendar — boards expose dated cards as a native HA `calendar` entity
+- [x] WhatsApp bridge
+- [ ] File upload for attachments
 - [ ] Card / board templates
 - [ ] Swimlanes
-- [x] Calendar — boards expose dated cards as a native HA `calendar` entity
-- [ ] In-panel timeline / calendar view
+- [ ] In-panel calendar / table / timeline views
 - [ ] Custom fields
 - [ ] Butler-style automation rules (in-board "when X, do Y")
+- [ ] Archived items view
+
+---
+
+## Troubleshooting
+
+- **The panel looks old or is empty after an update** — restart Home Assistant once (the integration serves the new files with versioned URLs) and reload the page. In the companion app: Settings → Companion app → Troubleshooting → *Reset frontend cache*.
+- **Too much / too little space at the top or bottom on a phone** — open the board menu (⋯) → *Phone spacing* and enter your own values, or clear them for automatic.
+- **WhatsApp does not answer** — check that the bridge is enabled and your number is in the allow-list, that the message starts with `/kanban`, and enable debug logging for `custom_components.hakanban.whatsapp_bridge`.
+
+---
+
+## Development
+
+No build step. Run the tests with plain Python:
+
+```bash
+python3 tests/test_logic.py      # store / manager
+python3 tests/test_calendar.py   # calendar entity
+python3 tests/test_commands.py   # WhatsApp command parser
+python3 tests/test_bridge.py     # WhatsApp bridge against the real manager (HA stubbed)
+```
+
+Browser smoke tests (Chromium via Playwright; they use a mock Home Assistant, see `tests/browser/`):
+
+```bash
+python3 -m venv /tmp/pw && /tmp/pw/bin/pip install playwright aiohttp && /tmp/pw/bin/playwright install chromium
+/tmp/pw/bin/python tests/browser/smoke.py        # UI flows + screenshots
+/tmp/pw/bin/python tests/browser/served_check.py # module cache-busting as served by Home Assistant
+```
 
 ---
 
 ## Contributing
 
 Issues and pull requests are welcome at
+[`miked98/hakanban`](https://github.com/miked98/hakanban) (this fork) and at the original
 [`neilellis/hakanban`](https://github.com/neilellis/hakanban). Please open an issue to discuss
 larger changes first, and keep frontend/backend changes consistent with
 [docs/PROTOCOL.md](docs/PROTOCOL.md), which is the shared contract between the integration, the
@@ -267,4 +306,4 @@ websocket API and the frontend.
 
 ## License
 
-[MIT](LICENSE) © Neil Ellis
+[MIT](LICENSE) © Neil Ellis. Changes in this fork are released under the same licence.

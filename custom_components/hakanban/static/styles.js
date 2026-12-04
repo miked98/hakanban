@@ -20,11 +20,12 @@ export const STYLES = `
   --hk-shadow-pop: 0 8px 12px rgba(9,30,66,.15), 0 0 1px rgba(9,30,66,.31);
   --hk-danger: #c9372c;
   --hk-gap: 8px;
-  /* System bars (status bar / gesture bar / cutouts): edge-to-edge apps like the HA companion app. */
-  --hk-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
-  --hk-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
-  --hk-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
-  --hk-safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  /* Space to keep clear of system bars. 0 by default; the panel measures its real position and
+     sets the actual values inline (see hakanban-panel.js _applyInsets). */
+  --hk-safe-top: 0px;
+  --hk-safe-bottom: 0px;
+  --hk-safe-left: 0px;
+  --hk-safe-right: 0px;
   display: block;
   color: var(--hk-text);
   font-family: Roboto, "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
@@ -125,6 +126,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hk-switch-tab:hover { background: rgba(255,255,255,.14); }
 .hk-switch-tab.active { background: rgba(255,255,255,.95); color: #172b4d; }
 .hk-switch-tab.add { padding-left: 10px; }
+.hk-inset-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hk-inset-row .hk-input { padding: 4px 8px; }
 
 /* ---------------- board ---------------- */
 .hk-board {

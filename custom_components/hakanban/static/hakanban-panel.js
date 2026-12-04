@@ -64,6 +64,7 @@ export class HakanbanPanel extends HTMLElement {
       window.removeEventListener("keydown", this._onKeydown);
       this._onKeydown = null;
     }
+    this._teardownInsets();
   }
 
   // Ctrl/⌘+Z undo, Ctrl/⌘+Shift+Z or Ctrl+Y redo, "/" focus search, "f" filter, "n" new card.
@@ -132,22 +133,71 @@ export class HakanbanPanel extends HTMLElement {
         <div class="hk-switcher-wrap" id="switcher"></div>
         <aside class="hk-drawer" id="drawer" hidden></aside>
       </div>
-      <div id="layer"></div>`;
+      <div id="layer"></div>
+      <div id="probe" style="position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px));padding-bottom:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))"></div>`;
     this._layer = this.shadowRoot.getElementById("layer");
     this._boardEl = document.createElement("hakanban-board");
     this._boardEl.setAttribute("bare", "");
     this._boardEl.api = this._api;
     this._boardEl.hass = this._hass;
+    this._boardEl.insets = this._insets;
     this.shadowRoot.getElementById("host").appendChild(this._boardEl);
     this._built = true;
+    this._setupInsets();
 
     const root = this.shadowRoot;
     root.addEventListener("click", (e) => this._onClick(e));
+    root.addEventListener("input", (e) => this._onInput(e));
     root.getElementById("switcher").addEventListener("wheel", (e) => {
       if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         e.currentTarget.querySelector(".hk-switcher").scrollLeft += e.deltaY;
       }
     }, { passive: true });
+  }
+
+  // ---------------------------------------------------------- phone insets
+  // Edge-to-edge apps (HA companion app) draw the page behind the status and gesture bars. Instead of
+  // assuming a fixed inset, measure where this panel really sits: keep clear only of the part of the
+  // system bars that still overlaps it, and size the panel to the visible area below its own top.
+  _setupInsets() {
+    this._onResize = () => this._applyInsets();
+    window.addEventListener("resize", this._onResize);
+    window.addEventListener("orientationchange", this._onResize);
+    window.visualViewport?.addEventListener("resize", this._onResize);
+    this._applyInsets();
+    requestAnimationFrame(() => this._applyInsets());
+    setTimeout(() => this._applyInsets(), 400);
+  }
+
+  _teardownInsets() {
+    window.removeEventListener("resize", this._onResize);
+    window.removeEventListener("orientationchange", this._onResize);
+    window.visualViewport?.removeEventListener("resize", this._onResize);
+  }
+
+  _override(side) {
+    const v = localStorage.getItem(`hakanban_inset_${side}`);
+    return v === null || v === "" || Number.isNaN(Number(v)) ? null : Math.max(0, Number(v));
+  }
+
+  _applyInsets() {
+    const probe = this.shadowRoot.getElementById("probe");
+    if (!probe) return;
+    const cs = getComputedStyle(probe);
+    const raw = { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+    const viewH = window.visualViewport?.height || window.innerHeight;
+    const offTop = Math.max(0, this.getBoundingClientRect().top);
+    const ovTop = this._override("top");
+    const ovBottom = this._override("bottom");
+    const top = ovTop ?? Math.max(0, raw.top - offTop);
+    const bottom = ovBottom ?? raw.bottom;
+    this.style.height = `${Math.max(240, Math.round(viewH - offTop))}px`;
+    this.style.setProperty("--hk-safe-top", `${Math.round(top)}px`);
+    this.style.setProperty("--hk-safe-bottom", `${Math.round(bottom)}px`);
+    // Full-screen overlays (card back) start at the very top of the screen.
+    this._insets = { top: ovTop ?? raw.top, bottom };
+    this._detected = { top: Math.round(Math.max(0, raw.top - offTop)), bottom: Math.round(raw.bottom), offTop: Math.round(offTop) };
+    if (this._boardEl) this._boardEl.insets = this._insets;
   }
 
   _applyBackground() {
@@ -274,6 +324,14 @@ export class HakanbanPanel extends HTMLElement {
           <h4>${icon("list", 16)}About this board</h4>
           <p class="hk-muted">${(board.columns || []).length} lists · ${cards} cards</p>
           <button class="hk-side-btn" data-act="rename-board">${icon("edit", 16)}<span>Rename board</span></button>
+        </section>
+        <section>
+          <h4>${icon("menu", 16)}Phone spacing</h4>
+          <p class="hk-muted">Detected: top ${this._detected?.top ?? 0}px · bottom ${this._detected?.bottom ?? 0}px. Leave empty for automatic, or enter your own values.</p>
+          <div class="hk-inset-row">
+            <label class="hk-field">Top (px)<input class="hk-input" type="number" min="0" max="200" data-inset="top" placeholder="auto" value="${this._override("top") ?? ""}"></label>
+            <label class="hk-field">Bottom (px)<input class="hk-input" type="number" min="0" max="200" data-inset="bottom" placeholder="auto" value="${this._override("bottom") ?? ""}"></label>
+          </div>
         </section>
         <section>
           <h4>${icon("trash", 16)}Danger zone</h4>
@@ -469,6 +527,13 @@ export class HakanbanPanel extends HTMLElement {
         this._newBoardPop(el);
         break;
     }
+  }
+
+  _onInput(e) {
+    const el = e.target.closest?.("[data-inset]");
+    if (!el) return;
+    localStorage.setItem(`hakanban_inset_${el.dataset.inset}`, el.value);
+    this._applyInsets();
   }
 
   _applyFilter() {

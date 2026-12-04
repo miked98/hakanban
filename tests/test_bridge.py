@@ -45,7 +45,7 @@ class Hass(T.FakeHass):
         super().__init__()
         self.sent = []
         self.config = types.SimpleNamespace(language="en", path=lambda p: "/tmp/" + p)
-        self.states = types.SimpleNamespace(async_all=lambda domain: [State("person.mike", "Mike")])
+        self.states = types.SimpleNamespace(async_all=lambda domain: [State("person.alex", "Alex")])
         outer = self
 
         class Services:
@@ -72,11 +72,11 @@ def run():
     bid = board["id"]
     label = mgr.create_label(bid, "Home", "#4bce97")
     entry = types.SimpleNamespace(options={
-        "whatsapp_enabled": True, "whatsapp_allowed": "+49 170 0000001, 12345@g.us",
+        "whatsapp_enabled": True, "whatsapp_allowed": "+1 555 010 0001, 12345@g.us",
     })
     br = bridge_mod.WhatsAppBridge(hass, entry, mgr)
 
-    def say(text, sender="491700000001", group=None, raw=False, **extra):
+    def say(text, sender="15550100001", group=None, raw=False, **extra):
         hass.sent.clear()
         if not raw:
             text = "kanban " + text
@@ -90,21 +90,21 @@ def run():
         check(f"ignores message not addressed to kanban: {other!r}", say(other, raw=True) == [] and not mgr.cards_in_board(bid))
 
     hass.sent.clear()
-    asyncio.run(br._handle({"text": "kanban legacy text field", "sender_number": "491700000001", "id": "z"}))
+    asyncio.run(br._handle({"text": "kanban legacy text field", "sender_number": "15550100001", "id": "z"}))
     check("legacy 'text' field still understood", any("legacy text field" in c["title"] for c in mgr.cards_in_board(bid)))
     for c in list(mgr.cards_in_board(bid)):
         mgr.delete_card(c["id"])
     mgr.boards[bid]["card_seq"] = 0
 
-    out = say("Buy milk #home @mike due:tomorrow")
+    out = say("Buy milk #home @alex due:tomorrow")
     cards = mgr.cards_in_board(bid)
     check("plain text creates a card", len(cards) == 1 and cards[0]["title"] == "Buy milk")
-    check("label, person, due, default list applied", cards[0]["labels"] == [label["id"]] and cards[0]["assignees"] == ["person.mike"]
+    check("label, person, due, default list applied", cards[0]["labels"] == [label["id"]] and cards[0]["assignees"] == ["person.alex"]
           and cards[0]["due"] == "2026-12-05" and cards[0]["column_id"] == board["columns"][0]["id"])
-    check("reply goes to the sender with quote", out and out[0]["target"] == "491700000001" and out[0]["quote"] == "m1" and "#1" in out[0]["message"])
+    check("reply goes to the sender with quote", out and out[0]["target"] == "15550100001" and out[0]["quote"] == "m1" and "#1" in out[0]["message"])
     check("success reaction sent", any(s == "send_reaction" for s, _ in hass.sent))
 
-    check("unknown sender ignored", say("Hacked", sender="49999999999") == [] and len(mgr.cards_in_board(bid)) == 1)
+    check("unknown sender ignored", say("Hacked", sender="15550199999") == [] and len(mgr.cards_in_board(bid)) == 1)
     check("group not on allow-list ignored", say("+Hi", group="other@g.us") == [] and len(mgr.cards_in_board(bid)) == 1)
     out = say("chatter", group="12345@g.us", raw=True)
     check("group chatter ignored", out == [] and len(mgr.cards_in_board(bid)) == 1)
@@ -138,10 +138,10 @@ def run():
     check("/help shows /kanban commands", "*/kanban*" in out[0]["message"] and "find" in out[0]["message"])
     # list filters / find / labels
     c3 = [c for c in mgr.cards.values() if c["number"] == 3][0]
-    mgr.update_card(c3["id"], labels=[label["id"]], assignees=["person.mike"], due="2026-12-03")
+    mgr.update_card(c3["id"], labels=[label["id"]], assignees=["person.alex"], due="2026-12-03")
     out = say("list #home")
     check("list #label filters", "#3" in out[0]["message"] and "#2" not in out[0]["message"])
-    out = say("list @mike due:overdue")
+    out = say("list @alex due:overdue")
     check("list @person due:overdue", "#3" in out[0]["message"] and "#4" not in out[0]["message"])
     out = say("list is:all Eggs")
     check("list with words searches", "Eggs" in out[0]["message"] and "Bread" not in out[0]["message"])
@@ -152,7 +152,7 @@ def run():
     out = say("list #home due:none")
     check("no results message", "Nothing found" in out[0]["message"] or "Nichts" in out[0]["message"])
     out = say("labels")
-    check("labels lists labels and people", "#Home" in out[0]["message"] and "@mike" in out[0]["message"])
+    check("labels lists labels and people", "#Home" in out[0]["message"] and "@alex" in out[0]["message"])
     out = say("list doing")
     check("list <name> still lists one list", "*Doing*" in out[0]["message"])
     out = say("add Done with taxes")
@@ -165,7 +165,7 @@ def run():
 
     hass.sent.clear()
     asyncio.run(br._on_digest(None))
-    check("digest sent to direct numbers only", [d["target"] for s, d in hass.sent] == ["+49 170 0000001"])
+    check("digest sent to direct numbers only", [d["target"] for s, d in hass.sent] == ["+1 555 010 0001"])
 
     mgr.update_card(c1["id"], due="2026-12-04T09:00:00", status="needs_action", due_complete=False)
     hass.sent.clear()

@@ -22,7 +22,9 @@ Groceries list"), and **reactive to and from automations** — the one thing Tre
 - **Drag and drop** within and between columns, plus column reordering
 - **Multi-line paste → many cards** (one card per pasted line)
 - **Search**
-- A full-page **sidebar panel** plus an **embeddable Lovelace card**
+- A Trello-cloud style **sidebar panel** (light/dark, phone friendly) plus an **embeddable Lovelace card**
+- **Members** (HA `person` entities), **checklists**, **attachments**, covers
+- Optional **WhatsApp bridge**: `/kanban` commands, photo-to-card, digest and due reminders
 - Native **`todo` entities** per column → works with the built-in To-do card, Assist and the
   `todo.*` services
 - **`hakanban.*` services** and **bus events** so automations can drive and react to the board
@@ -33,4 +35,4 @@ Add this repository to **HACS** as a **custom repository** (category **Integrati
 **Hakanban**, restart Home Assistant, then add the **Hakanban** integration from **Settings →
 Devices & Services**. The **Hakanban** panel appears in your sidebar. Full instructions, the
 service/event reference and example automations are in the
-[README](https://github.com/neilellis/hakanban).
+[README](https://github.com/miked98/hakanban).

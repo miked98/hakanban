@@ -539,6 +539,7 @@ export class HakanbanBoard extends HTMLElement {
       board: this._board,
       api: this._api,
       hass: this._hass,
+      insets: this.insets,
       onClose: () => {
         this._openCardId = null;
         this._modal = null;

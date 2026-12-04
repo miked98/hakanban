@@ -15,3 +15,15 @@ node_modules/
 .idea/
 .vscode/
 *.swp
+
+# Secrets, keys and local data — never commit
+secrets.yaml
+.env
+.env.*
+*.pem
+*.key
+id_*
+*.log
+*.db
+*.db-*
+*.sqlite*

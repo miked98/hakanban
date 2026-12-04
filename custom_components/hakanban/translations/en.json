@@ -54,7 +54,7 @@
           "whatsapp_direct_without_trigger": "Also accept messages without the mention word in direct chats"
         },
         "data_description": {
-          "whatsapp_allowed": "Comma separated. Phone numbers with country code (e.g. +49 170 1234567) and/or group IDs ending in @g.us. Digest and reminders go to the phone numbers.",
+          "whatsapp_allowed": "Comma separated. Phone numbers with country code (e.g. +1 555 010 0001) and/or group IDs ending in @g.us. Digest and reminders go to the phone numbers.",
           "whatsapp_trigger": "Hakanban only reacts to messages starting with this word, e.g. “kanban buy milk”, so other WhatsApp bot integrations can share the same chat. Empty = react to everything (legacy)."
         }
       }
