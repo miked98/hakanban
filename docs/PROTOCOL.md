@@ -156,8 +156,7 @@ each column entity (Assist / voice).
 
 Optional; enabled in the integration options. Listens to the `whatsapp_message_received` event of the
 `whatsapp` integration, serves only allow-listed numbers / group JIDs, and answers through
-`whatsapp.send_message` (+ `send_reaction`). Plain text creates cards (one per line; in groups only lines
-starting with `+`), `/commands` manage them. Card tokens: `#label @person due:friday >List`.
+`whatsapp.send_message` (+ `send_reaction`). Only messages that start with the trigger word (default `kanban`, option `whatsapp_trigger`) are handled; the rest is ignored so other integrations can share the bot. After the trigger, text creates cards (one per line), `/commands` manage them. Card tokens: `#label @person due:friday >List`.
 Commands: `/help /boards /board /list /today /overdue /add /done /undone /move /due /comment /show`
 (German aliases supported). Incoming photos (`media_url`) are saved to `/config/www/hakanban/` and attached
 to a new card as an attachment + cover. Outbound: optional morning digest (HH:MM) and due-time reminders.

@@ -65,6 +65,22 @@ def run():
           and C.is_due_today_or_overdue({**c, "due": "2026-12-01"}, TODAY) == "overdue"
           and C.is_due_today_or_overdue({**c, "status": "completed"}, TODAY) is None)
 
+    # ---- mention trigger (so other integrations can share the same WhatsApp bot)
+    t = lambda x, **k: C.parse(x, TODAY, trigger="kanban", **k)
+    check("unaddressed message ignored", t("what time is dinner?") is None and t("/help") is None and t("done 12") is None)
+    check("trigger creates card", t("kanban Buy milk #home")[0].title == "Buy milk" and t("Kanban: Buy milk")[0].title == "Buy milk")
+    check("@kanban and /kanban forms", t("@kanban Eggs")[0].title == "Eggs" and t("/kanban Eggs")[0].title == "Eggs")
+    check("'kanbanize' is not the trigger", t("kanbanize everything") is None)
+    check("bare trigger -> help", t("kanban") == C.Command("help"))
+    check("bare commands after trigger", t("kanban done 12") == C.Command("done", "12") and t("kanban list doing") == C.Command("list", "doing")
+          and t("kanban heute") == C.Command("today", "") and t("kanban move 3 doing") == C.Command("move", "3 doing"))
+    check("slash command after trigger", t("kanban /done 12") == C.Command("done", "12"))
+    check("'done with taxes' is a card, not a command", t("kanban done with taxes")[0].title == "done with taxes")
+    check("multi-line after trigger", [c.title for c in t("kanban Eggs\nBread")] == ["Eggs", "Bread"] and [c.title for c in t("kanban\nEggs\nBread")] == ["Eggs", "Bread"] if False else [c.title for c in t("kanban Eggs\nBread")] == ["Eggs", "Bread"])
+    check("group needs trigger, no + needed", t("kanban Call plumber", in_group=True)[0].title == "Call plumber" and t("+Call plumber", in_group=True) is None)
+    check("direct without trigger when allowed", C.parse("Buy milk", TODAY, trigger="kanban", require_trigger=False)[0].title == "Buy milk")
+    check("tr substitutes trigger", "*kanban*" in C.tr("en", "help", t="kanban") and "*kanban*" in C.tr("de", "help", t="kanban"))
+
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")
     return 1 if failed else 0

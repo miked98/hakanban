@@ -36,6 +36,9 @@ CONF_COLUMN = "whatsapp_column"
 CONF_DIGEST = "whatsapp_digest_time"
 CONF_REMINDERS = "whatsapp_reminders"
 CONF_REMINDER_MIN = "whatsapp_reminder_minutes"
+CONF_TRIGGER = "whatsapp_trigger"
+CONF_DIRECT_PLAIN = "whatsapp_direct_without_trigger"
+DEFAULT_TRIGGER = "kanban"
 
 MEDIA_DIR = "www/hakanban"
 MEDIA_URL = "/local/hakanban"
@@ -78,6 +81,14 @@ class WhatsAppBridge:
     @property
     def enabled(self) -> bool:
         return bool(self._opt(CONF_ENABLED, False))
+
+    @property
+    def trigger(self) -> str:
+        """Mention word (default "kanban"); empty = legacy mode without a trigger."""
+        return str(self._opt(CONF_TRIGGER, DEFAULT_TRIGGER) or "").strip().lstrip("@/!")
+
+    def _require_trigger(self, is_group: bool) -> bool:
+        return is_group or not self._opt(CONF_DIRECT_PLAIN, False)
 
     @property
     def lang(self) -> str:
@@ -152,7 +163,10 @@ class WhatsAppBridge:
             if media_url and kind in ("image", "imagemessage", "photo"):
                 reply = await self._handle_photo(data, media_url, text, today, is_group)
             else:
-                parsed = cmd.parse(text, today, in_group=is_group)
+                parsed = cmd.parse(
+                    text, today, in_group=is_group, trigger=self.trigger,
+                    require_trigger=self._require_trigger(is_group),
+                )
                 if parsed is None:
                     return
                 reply = await self._execute(parsed, chat_key, data, today)
@@ -164,7 +178,7 @@ class WhatsAppBridge:
 
     # ------------------------------------------------------------------ helpers
     def _t(self, key: str, **kw: Any) -> str:
-        return cmd.tr(self.lang, key, **kw)
+        return cmd.tr(self.lang, key, t=self.trigger or "/", **kw)
 
     def _board(self, chat_key: str | None = None) -> dict[str, Any] | None:
         boards = {bid: b for bid, b in self.manager.boards.items() if not b.get("archived")}
@@ -211,7 +225,7 @@ class WhatsAppBridge:
         if name == "help":
             return self._t("help")
         if name == "unknown":
-            return self._t("unknown", name=args)
+            return self._t("unknown", name=f"/{args}")
         if name == "boards":
             lines = "\n".join(f"• {b['title']}" for b in self.manager.boards.values() if not b.get("archived"))
             return self._t("boards", lines=lines or "–")
@@ -361,12 +375,15 @@ class WhatsAppBridge:
 
     # ------------------------------------------------------------------- photos
     async def _handle_photo(self, data: dict, url: str, caption: str, today: dt.date, is_group: bool) -> str | None:
-        if is_group and not caption.strip().startswith("+"):
-            return None
+        rest = cmd.strip_trigger(caption, self.trigger)
+        if rest is None:
+            if self.trigger and self._require_trigger(is_group):
+                return None  # photo not addressed to Hakanban
+            rest = caption.strip().lstrip("+") if is_group else caption
         board = self._board()
         if board is None:
             return self._t("no_board")
-        nc = cmd.parse_card_line(caption.strip().lstrip("+"), today) or cmd.NewCard(title="📷 Photo")
+        nc = cmd.parse_card_line(rest.strip(), today) or cmd.NewCard(title="📷 Photo")
         col = self._find_column(board, nc.column)
         if col is None:
             return self._t("no_column", name=nc.column, lists=", ".join(c["title"] for c in self._columns(board)))

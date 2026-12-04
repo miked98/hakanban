@@ -4,9 +4,12 @@ No Home Assistant imports, so it is unit-testable on its own (see tests/test_com
 
 Message grammar
 ---------------
-* ``/command args``  (also ``!command``) — see COMMANDS; English and German aliases.
-* anything else in a direct chat creates one card per non-empty line.
-* in a group chat only lines starting with ``+`` create cards (so chatter is ignored).
+* Hakanban only reacts when it is *mentioned*: the message starts with the trigger word
+  (default ``kanban``, also ``@kanban`` / ``/kanban``), so other integrations can share the same
+  WhatsApp bot: ``kanban buy milk``, ``kanban done 12``, ``kanban list doing``.
+* After the trigger: ``/command args`` or a bare command word (COMMANDS, English + German);
+  anything else creates one card per non-empty line.
+* With an empty trigger (legacy): direct chats take plain text, groups need a ``+`` prefix.
 * card tokens: ``#label``  ``@person``  ``due:friday``  ``>list`` (e.g. ``Buy milk #home due:tomorrow >Today``)
 """
 
@@ -127,20 +130,63 @@ def parse_card_line(line: str, today: dt.date) -> NewCard | None:
     return card if card.title else None
 
 
-def parse(text: str, today: dt.date, in_group: bool = False, group_prefix: str = "+") -> Command | list[NewCard] | None:
+# Words that count as a command without a leading slash (after the trigger). Short or
+# ambiguous aliases ("d", "c", "l", "new", "add") need the slash form.
+BARE_COMMANDS = {
+    "help", "hilfe", "boards", "tafeln", "board", "list", "liste", "today", "heute",
+    "overdue", "done", "erledigt", "fertig", "undone", "reopen", "move", "verschieben",
+    "comment", "kommentar", "due", "show", "zeige",
+}
+_NEEDS_NUMBER = {"done", "erledigt", "fertig", "undone", "reopen", "move", "verschieben", "comment", "kommentar", "due", "show", "zeige"}
+
+
+def strip_trigger(text: str, trigger: str) -> str | None:
+    """Return the text after a leading trigger word, or None if the message does not mention it."""
+    if not trigger:
+        return None
+    m = re.match(rf"^\s*[@/!]?{re.escape(trigger.strip().lstrip('@/!'))}(?![\w])[\s:,\-]*", text or "", re.I)
+    return text[m.end():] if m else None
+
+
+def _slash_command(text: str) -> Command:
+    head, _, rest = text[1:].partition(" ")
+    name = COMMANDS.get(head.strip().lower())
+    return Command(name or "unknown", rest.strip() if name else head)
+
+
+def parse(
+    text: str,
+    today: dt.date,
+    in_group: bool = False,
+    trigger: str = "",
+    require_trigger: bool = True,
+    group_prefix: str = "+",
+) -> Command | list[NewCard] | None:
     """Parse one incoming message. Returns a Command, a list of NewCard, or None to ignore."""
     text = (text or "").strip()
     if not text:
         return None
-    if text[0] in "/!":
-        head, _, rest = text[1:].partition(" ")
-        name = COMMANDS.get(head.strip().lower())
-        return Command(name or "unknown", rest.strip() if name else head)
-    lines = [ln for ln in text.splitlines() if ln.strip()]
-    if in_group:
-        lines = [ln.strip()[len(group_prefix):] for ln in lines if ln.strip().startswith(group_prefix)]
-        if not lines:
-            return None
+    rest = strip_trigger(text, trigger)
+    if rest is not None:
+        rest = rest.strip()
+        if not rest:
+            return Command("help")
+        if rest[0] in "/!":
+            return _slash_command(rest)
+        word, _, args = rest.partition(" ")
+        word_l = word.lower()
+        if word_l in BARE_COMMANDS and "\n" not in word:
+            if word_l not in _NEEDS_NUMBER or re.match(r"\s*#?\d+\b", args):
+                return Command(COMMANDS[word_l], args.strip())
+        lines = [ln for ln in rest.splitlines() if ln.strip()]
+    elif trigger and require_trigger:
+        return None  # not addressed to Hakanban
+    elif text[0] in "/!":
+        return _slash_command(text)
+    else:
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        if in_group:
+            lines = [ln.strip()[len(group_prefix):] for ln in lines if ln.strip().startswith(group_prefix)]
     cards = [c for c in (parse_card_line(ln, today) for ln in lines) if c]
     return cards or None
 
@@ -170,19 +216,14 @@ STRINGS = {
     "en": {
         "help": (
             "*Hakanban* 📋\n"
-            "Send a message to add a card. Examples:\n"
-            "• Buy milk #home due:tomorrow >Today\n"
-            "• several lines = several cards\n\n"
-            "*Commands*\n"
-            "/list [list] – show cards\n"
-            "/today – due today & overdue\n"
-            "/done 12 – complete card 12\n"
-            "/move 12 doing – move a card\n"
-            "/due 12 friday – set due date (or none)\n"
-            "/comment 12 text – add a comment\n"
-            "/show 12 – card details\n"
-            "/boards, /board name – switch board\n"
-            "In groups, start a line with + to add a card."
+            "Start a message with *{t}* to talk to the board:\n"
+            "• {t} Buy milk #home @mike due:tomorrow >Doing\n"
+            "• {t} list [list] · {t} today · {t} overdue\n"
+            "• {t} done 12 · {t} move 12 doing\n"
+            "• {t} due 12 friday (or none)\n"
+            "• {t} comment 12 text · {t} show 12\n"
+            "• {t} boards · {t} board name · {t} help\n"
+            "Several lines = several cards. Everything not starting with *{t}* is ignored."
         ),
         "added": "✅ Added #{n} *{title}* → {column}",
         "added_many": "✅ Added {count} cards → {column}",
@@ -196,8 +237,8 @@ STRINGS = {
         "due_set": "📅 #{n} *{title}* is due {due}",
         "due_cleared": "📅 Due date removed from #{n}.",
         "bad_date": "I didn't understand that date. Try: today, tomorrow, friday, +3d, 24.12.",
-        "usage": "Usage: {usage}",
-        "unknown": "Unknown command “/{name}”. Send /help.",
+        "usage": "Usage: {t} {usage}",
+        "unknown": "Unknown command “{name}”. Send: {t} help",
         "empty": "Nothing here 🎉",
         "today_title": "*Today* ({board})",
         "overdue_title": "⚠️ Overdue",
@@ -217,19 +258,14 @@ STRINGS = {
     "de": {
         "help": (
             "*Hakanban* 📋\n"
-            "Schick eine Nachricht, um eine Karte anzulegen. Beispiele:\n"
-            "• Milch kaufen #haushalt due:morgen >Heute\n"
-            "• mehrere Zeilen = mehrere Karten\n\n"
-            "*Befehle*\n"
-            "/liste [Liste] – Karten anzeigen\n"
-            "/heute – heute fällig & überfällig\n"
-            "/erledigt 12 – Karte 12 abhaken\n"
-            "/move 12 doing – Karte verschieben\n"
-            "/fällig 12 freitag – Fälligkeit setzen (oder none)\n"
-            "/kommentar 12 Text – Kommentar hinzufügen\n"
-            "/zeige 12 – Kartendetails\n"
-            "/boards, /board Name – Board wechseln\n"
-            "In Gruppen: Zeile mit + beginnen, um eine Karte anzulegen."
+            "Beginne eine Nachricht mit *{t}*, um das Board zu steuern:\n"
+            "• {t} Milch kaufen #haushalt @mike due:morgen >Heute\n"
+            "• {t} liste [Liste] · {t} heute · {t} overdue\n"
+            "• {t} erledigt 12 · {t} move 12 doing\n"
+            "• {t} due 12 freitag (oder none)\n"
+            "• {t} kommentar 12 Text · {t} zeige 12\n"
+            "• {t} boards · {t} board Name · {t} hilfe\n"
+            "Mehrere Zeilen = mehrere Karten. Alles ohne *{t}* am Anfang wird ignoriert."
         ),
         "added": "✅ Karte #{n} *{title}* → {column}",
         "added_many": "✅ {count} Karten angelegt → {column}",
@@ -243,8 +279,8 @@ STRINGS = {
         "due_set": "📅 #{n} *{title}* ist fällig am {due}",
         "due_cleared": "📅 Fälligkeit von #{n} entfernt.",
         "bad_date": "Das Datum habe ich nicht verstanden. Versuch: heute, morgen, freitag, +3d, 24.12.",
-        "usage": "Verwendung: {usage}",
-        "unknown": "Unbekannter Befehl „/{name}“. Sende /hilfe.",
+        "usage": "Verwendung: {t} {usage}",
+        "unknown": "Unbekannter Befehl „{name}“. Sende: {t} hilfe",
         "empty": "Nichts da 🎉",
         "today_title": "*Heute* ({board})",
         "overdue_title": "⚠️ Überfällig",

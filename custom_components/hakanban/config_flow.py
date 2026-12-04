@@ -23,6 +23,9 @@ from .whatsapp_bridge import (
     CONF_ALLOWED,
     CONF_BOARD,
     CONF_COLUMN,
+    CONF_DIRECT_PLAIN,
+    CONF_TRIGGER,
+    DEFAULT_TRIGGER,
     CONF_DIGEST,
     CONF_ENABLED,
     CONF_REMINDER_MIN,
@@ -63,6 +66,8 @@ class HakanbanOptionsFlow(OptionsFlow):
         schema = vol.Schema(
             {
                 vol.Optional(CONF_ENABLED, default=o.get(CONF_ENABLED, False)): bool,
+                vol.Optional(CONF_TRIGGER, default=o.get(CONF_TRIGGER, DEFAULT_TRIGGER)): str,
+                vol.Optional(CONF_DIRECT_PLAIN, default=o.get(CONF_DIRECT_PLAIN, False)): bool,
                 vol.Optional(CONF_ALLOWED, default=o.get(CONF_ALLOWED, "")): str,
                 vol.Optional(CONF_ACCOUNT, default=o.get(CONF_ACCOUNT, "")): str,
                 vol.Optional(CONF_BOARD, default=o.get(CONF_BOARD, "")): str,

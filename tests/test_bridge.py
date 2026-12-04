@@ -76,13 +76,18 @@ def run():
     })
     br = bridge_mod.WhatsAppBridge(hass, entry, mgr)
 
-    def say(text, sender="491700000001", group=None, **extra):
+    def say(text, sender="491700000001", group=None, raw=False, **extra):
         hass.sent.clear()
+        if not raw:
+            text = "kanban " + text
         ev = {"text": text, "sender_number": sender, "id": "m1", **extra}
         if group:
             ev["raw"] = {"key": {"remoteJid": group}}
         asyncio.run(br._handle(ev))
         return [d for s, d in hass.sent if s == "send_message"]
+
+    for other in ("hello there", "/help", "done 1", "weather today?"):
+        check(f"ignores message not addressed to kanban: {other!r}", say(other, raw=True) == [] and not mgr.cards_in_board(bid))
 
     out = say("Buy milk #home @mike due:tomorrow")
     cards = mgr.cards_in_board(bid)
@@ -94,10 +99,10 @@ def run():
 
     check("unknown sender ignored", say("Hacked", sender="49999999999") == [] and len(mgr.cards_in_board(bid)) == 1)
     check("group not on allow-list ignored", say("+Hi", group="other@g.us") == [] and len(mgr.cards_in_board(bid)) == 1)
-    out = say("chatter", group="12345@g.us")
+    out = say("chatter", group="12345@g.us", raw=True)
     check("group chatter ignored", out == [] and len(mgr.cards_in_board(bid)) == 1)
-    out = say("+Call plumber", group="12345@g.us")
-    check("group + creates card, replies to group", len(mgr.cards_in_board(bid)) == 2 and out[0]["target"] == "12345@g.us")
+    out = say("Call plumber", group="12345@g.us")
+    check("group mention creates card, replies to group", len(mgr.cards_in_board(bid)) == 2 and out[0]["target"] == "12345@g.us")
 
     say("Eggs\nBread\nButter\nCoffee")
     check("multi-line creates many cards, one summary", len(mgr.cards_in_board(bid)) == 6)
@@ -123,7 +128,7 @@ def run():
     out = say("/move 3 nowhere")
     check("bad list handled", "not found" in out[0]["message"])
     out = say("/help")
-    check("/help", "Commands" in out[0]["message"])
+    check("/help mentions the trigger", "*kanban*" in out[0]["message"])
     mgr.update_card(c1["id"], due="2026-12-04")
     mgr.update_card(c2["id"], due="2026-12-01")
     out = say("/today")
@@ -140,6 +145,22 @@ def run():
     hass.sent.clear()
     asyncio.run(br._on_reminder_tick(None))
     check("no duplicate reminder", hass.sent == [])
+
+    # Direct chats may opt in to plain messages without the mention word.
+    n = len(mgr.cards_in_board(bid))
+    say("plain note", raw=True)
+    check("plain direct message still ignored by default", len(mgr.cards_in_board(bid)) == n)
+    entry.options["whatsapp_direct_without_trigger"] = True
+    say("plain note", raw=True)
+    check("plain direct message accepted when opted in", len(mgr.cards_in_board(bid)) == n + 1)
+    say("chatter", group="12345@g.us", raw=True)
+    check("groups always need the mention", len(mgr.cards_in_board(bid)) == n + 1)
+    # A custom trigger replaces the default one.
+    entry.options["whatsapp_direct_without_trigger"] = False
+    entry.options["whatsapp_trigger"] = "@board"
+    out = say("board /help", raw=True)
+    check("custom trigger", out and "*board*" in out[0]["message"])
+    check("old trigger no longer works", say("kanban hi", raw=True) == [])
 
     br.entry.options["whatsapp_enabled"] = False
     check("disabled flag", br.enabled is False)
