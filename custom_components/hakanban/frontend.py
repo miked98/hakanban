@@ -3,6 +3,7 @@ auto-load the Lovelace card so users don't have to add a resource by hand."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import time
@@ -13,6 +14,7 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
+from .assets import serve
 from .const import (
     CARD_JS_FILENAME,
     DOMAIN,
@@ -30,11 +32,7 @@ _FRONTEND_READY = f"{DOMAIN}_frontend_ready"
 
 
 class HakanbanStaticView(HomeAssistantView):
-    """Serve the bundled JS with ``Cache-Control: no-cache`` (always revalidate via ETag).
-
-    HA's plain static path sends no cache headers, so browsers heuristically cache the
-    modules for days after an update and keep showing the old UI.
-    """
+    """Serve the bundled JS through ``assets.serve`` (content-versioned imports, no-cache)."""
 
     url = f"{STATIC_URL_BASE}/{{filename}}"
     name = f"api:{DOMAIN}:static"
@@ -42,13 +40,10 @@ class HakanbanStaticView(HomeAssistantView):
     cors_allowed = False
 
     def __init__(self, static_dir: str) -> None:
-        self._dir = os.path.realpath(static_dir)
+        self._dir = static_dir
 
     async def get(self, request: web.Request, filename: str) -> web.StreamResponse:
-        path = os.path.realpath(os.path.join(self._dir, filename))
-        if not path.startswith(self._dir + os.sep) or not os.path.isfile(path):
-            raise web.HTTPNotFound
-        return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
+        return await serve(self._dir, filename, asyncio.get_running_loop())
 
 
 async def async_register_frontend(hass: HomeAssistant) -> None:
