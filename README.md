@@ -63,16 +63,21 @@ v1 ships the **Core + multi-line paste** scope:
 
 Uses your existing [`whatsapp` integration](https://github.com/FaserF/ha-whatsapp) (its `whatsapp_message_received` event and `whatsapp.send_message` service) — no second connection.
 
-Hakanban only reacts to messages that **mention it**: they must start with the trigger word (default `kanban`; `@kanban` and `/kanban` work too). Everything else is ignored, so you can run other integrations on the same WhatsApp bot without them stepping on each other.
+Hakanban only reacts to messages that **mention it**: they must start with `/kanban` (the trigger word is configurable; `kanban` and `@kanban` work too). Everything else is ignored, so you can run other integrations on the same WhatsApp bot without them stepping on each other. `/kanban help` shows all commands.
 
 Open **Settings → Devices & Services → Hakanban → Configure**, enable the bridge, set the trigger word, and list the allowed numbers (comma separated, with country code) and/or group IDs (`…@g.us`). Optional: default board/list, morning digest time (`HH:MM`), due reminders, and "also accept messages without the mention word in direct chats".
 
 ```
-kanban Buy milk #home @mike due:tomorrow >Doing    → creates a card (one per extra line)
-kanban list · today · overdue · done 12 · move 12 doing · due 12 friday
-kanban comment 12 text · show 12 · boards · board <name> · help
+/kanban Buy milk #home @mike due:friday >Doing      add a card (more lines = more cards)
+/kanban list                                          all lists
+/kanban list doing                                    one list
+/kanban list #home @mike due:overdue                  filter: #label @person due:overdue|today|week|none|<date> is:done|open|all, or words
+/kanban find milk                                     search title/description
+/kanban today · overdue · show 12
+/kanban done 12 · undone 12 · move 12 doing · due 12 friday|none · comment 12 text
+/kanban boards · board <name> · labels · help
 ```
-A photo with the caption `kanban <title>` becomes a card with the picture attached. German aliases (`heute`, `erledigt`, `liste`, …) work too.
+A photo with the caption `/kanban <title>` becomes a card with the picture attached. German aliases (`heute`, `erledigt`, `liste`, `suche`, …) work too.
 
 ## Installation
 

@@ -135,7 +135,29 @@ def run():
     out = say("/move 3 nowhere")
     check("bad list handled", "not found" in out[0]["message"])
     out = say("/help")
-    check("/help mentions the trigger", "*kanban*" in out[0]["message"])
+    check("/help shows /kanban commands", "*/kanban*" in out[0]["message"] and "find" in out[0]["message"])
+    # list filters / find / labels
+    c3 = [c for c in mgr.cards.values() if c["number"] == 3][0]
+    mgr.update_card(c3["id"], labels=[label["id"]], assignees=["person.mike"], due="2026-12-03")
+    out = say("list #home")
+    check("list #label filters", "#3" in out[0]["message"] and "#2" not in out[0]["message"])
+    out = say("list @mike due:overdue")
+    check("list @person due:overdue", "#3" in out[0]["message"] and "#4" not in out[0]["message"])
+    out = say("list is:all Eggs")
+    check("list with words searches", "Eggs" in out[0]["message"] and "Bread" not in out[0]["message"])
+    out = say("find bread")
+    check("find searches all lists", "Bread" in out[0]["message"])
+    out = say("list #nope")
+    check("unknown label reported", "#nope" in out[0]["message"])
+    out = say("list #home due:none")
+    check("no results message", "Nothing found" in out[0]["message"] or "Nichts" in out[0]["message"])
+    out = say("labels")
+    check("labels lists labels and people", "#Home" in out[0]["message"] and "@mike" in out[0]["message"])
+    out = say("list doing")
+    check("list <name> still lists one list", "*Doing*" in out[0]["message"])
+    out = say("add Done with taxes")
+    check("add keeps command-like titles", any(c["title"] == "Done with taxes" for c in mgr.cards.values()))
+
     mgr.update_card(c1["id"], due="2026-12-04")
     mgr.update_card(c2["id"], due="2026-12-01")
     out = say("/today")
@@ -166,7 +188,7 @@ def run():
     entry.options["whatsapp_direct_without_trigger"] = False
     entry.options["whatsapp_trigger"] = "@board"
     out = say("board /help", raw=True)
-    check("custom trigger", out and "*board*" in out[0]["message"])
+    check("custom trigger", out and "*/board*" in out[0]["message"])
     check("old trigger no longer works", say("kanban hi", raw=True) == [])
 
     br.entry.options["whatsapp_enabled"] = False

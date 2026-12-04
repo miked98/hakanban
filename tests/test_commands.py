@@ -79,7 +79,23 @@ def run():
     check("multi-line after trigger", [c.title for c in t("kanban Eggs\nBread")] == ["Eggs", "Bread"] and [c.title for c in t("kanban\nEggs\nBread")] == ["Eggs", "Bread"] if False else [c.title for c in t("kanban Eggs\nBread")] == ["Eggs", "Bread"])
     check("group needs trigger, no + needed", t("kanban Call plumber", in_group=True)[0].title == "Call plumber" and t("+Call plumber", in_group=True) is None)
     check("direct without trigger when allowed", C.parse("Buy milk", TODAY, trigger="kanban", require_trigger=False)[0].title == "Buy milk")
-    check("tr substitutes trigger", "*kanban*" in C.tr("en", "help", t="kanban") and "*kanban*" in C.tr("de", "help", t="kanban"))
+    check("tr substitutes trigger", "*/kanban*" in C.tr("en", "help", t="kanban") and "*/kanban*" in C.tr("de", "help", t="kanban"))
+    check("help covers every command", all(w in C.tr("en", "help", t="kanban") for w in ("list", "find", "today", "overdue", "done", "undone", "move", "due", "comment", "show", "boards", "board", "labels", "help")))
+    check("/kanban find / labels / add parse", t("/kanban find milk") == C.Command("find", "milk") and t("/kanban labels") == C.Command("labels", "")
+          and t("/kanban add Buy milk") == C.Command("add", "Buy milk") and t("/kanban add") == C.Command("add", ""))
+
+    q = C.parse_list_args("#home @mike due:overdue is:all milk", TODAY)
+    check("list args parsed", q.labels == ["home"] and q.people == ["mike"] and q.due == "overdue" and q.status == "all" and q.text == "milk" and q.filtered)
+    check("plain list args", not C.parse_list_args("doing", TODAY).filtered and C.parse_list_args("doing", TODAY).text == "doing")
+    check("due words and dates", C.parse_list_args("due:today", TODAY).due == "today" and C.parse_list_args("due:friday", TODAY).due == "2026-12-11"
+          and C.parse_list_args("due:week", TODAY).due == "week")
+    check("bad filter value is kept as text", C.parse_list_args("due:whenever", TODAY).text == "due:whenever")
+    cd = lambda due: {"due": due}
+    check("due_matches", C.due_matches(cd("2026-12-01"), "overdue", TODAY) and not C.due_matches(cd("2026-12-04"), "overdue", TODAY)
+          and C.due_matches(cd("2026-12-04T10:00:00"), "today", TODAY) and C.due_matches(cd("2026-12-10"), "week", TODAY)
+          and not C.due_matches(cd("2026-12-20"), "week", TODAY) and C.due_matches(cd(None), "none", TODAY)
+          and C.due_matches(cd("2026-12-11"), "2026-12-11", TODAY) and not C.due_matches(cd(None), "has", TODAY))
+    check("text_matches", C.text_matches({"title": "Buy Milk", "description": "oat"}, "milk oat") and not C.text_matches({"title": "Eggs"}, "milk"))
 
     failed = [n for n, ok in RESULTS if not ok]
     print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")

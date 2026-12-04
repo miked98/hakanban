@@ -33,6 +33,8 @@ COMMANDS: dict[str, str] = {
     "comment": "comment", "kommentar": "comment", "c": "comment",
     "due": "due", "faellig": "due", "fällig": "due",
     "show": "show", "info": "show", "zeige": "show",
+    "find": "find", "search": "find", "suche": "find",
+    "labels": "labels", "label": "labels", "filters": "labels",
 }
 
 WEEKDAYS: dict[str, int] = {
@@ -133,6 +135,7 @@ def parse_card_line(line: str, today: dt.date) -> NewCard | None:
 # Words that count as a command without a leading slash (after the trigger). Short or
 # ambiguous aliases ("d", "c", "l", "new", "add") need the slash form.
 BARE_COMMANDS = {
+    "add", "new", "neu", "find", "search", "suche", "labels",
     "help", "hilfe", "boards", "tafeln", "board", "list", "liste", "today", "heute",
     "overdue", "done", "erledigt", "fertig", "undone", "reopen", "move", "verschieben",
     "comment", "kommentar", "due", "show", "zeige",
@@ -191,6 +194,90 @@ def parse(
     return cards or None
 
 
+@dataclass
+class ListQuery:
+    """Parsed ``list``/``find`` arguments: #label @person due:<x> is:<open|done|all> and free words."""
+
+    labels: list[str] = field(default_factory=list)
+    people: list[str] = field(default_factory=list)
+    due: str | None = None
+    status: str | None = None
+    text: str = ""
+
+    @property
+    def filtered(self) -> bool:
+        return bool(self.labels or self.people or self.due or self.status)
+
+
+_LIST_TOKEN = re.compile(
+    r"(?:(?<=\s)|^)(?:(?P<label>#[\w\-äöüÄÖÜß]+)|(?P<person>@[\w.\-äöüÄÖÜß]+)"
+    r"|(?P<due>(?:due|fällig|faellig|bis):\S+)|(?P<status>(?:is|status):\w+))(?=\s|$)"
+)
+_DUE_WORDS = {
+    "overdue": "overdue", "überfällig": "overdue", "ueberfaellig": "overdue",
+    "today": "today", "heute": "today",
+    "week": "week", "soon": "week", "woche": "week",
+    "none": "none", "keins": "none", "has": "has", "any": "has",
+}
+_STATUS_WORDS = {"open": "open", "offen": "open", "done": "done", "erledigt": "done", "all": "all", "alle": "all"}
+
+
+def parse_list_args(args: str, today: dt.date) -> ListQuery:
+    q = ListQuery()
+    bad: list[str] = []
+
+    def take(m: re.Match) -> str:
+        if m.group("label"):
+            q.labels.append(m.group("label")[1:])
+        elif m.group("person"):
+            q.people.append(m.group("person")[1:])
+        elif m.group("due"):
+            word = m.group("due").split(":", 1)[1].lower().rstrip(".,")
+            q.due = _DUE_WORDS.get(word) or parse_due(word, today)
+            if not q.due:
+                bad.append(m.group(0))
+        else:
+            status = _STATUS_WORDS.get(m.group("status").split(":", 1)[1].lower())
+            if status:
+                q.status = status
+            else:
+                bad.append(m.group(0))
+        return ""
+
+    rest = _LIST_TOKEN.sub(take, args or "")
+    q.text = re.sub(r"\s+", " ", " ".join([rest] + bad)).strip()
+    return q
+
+
+def due_matches(card: dict, spec: str, today: dt.date) -> bool:
+    raw = card.get("due")
+    if spec == "none":
+        return not raw
+    if not raw:
+        return False
+    if spec == "has":
+        return True
+    try:
+        d = dt.date.fromisoformat(str(raw)[:10])
+    except ValueError:
+        return False
+    if spec == "overdue":
+        return d < today
+    if spec == "today":
+        return d == today
+    if spec == "week":
+        return today <= d <= today + dt.timedelta(days=7)
+    try:
+        return d == dt.date.fromisoformat(spec)
+    except ValueError:
+        return False
+
+
+def text_matches(card: dict, text: str) -> bool:
+    hay = f"{card.get('title', '')} {card.get('description', '')}".lower()
+    return all(word in hay for word in text.lower().split())
+
+
 def split_number(args: str) -> tuple[int | None, str]:
     """'12 doing' / '#12 doing' -> (12, 'doing')."""
     m = re.match(r"\s*#?(\d+)\s*(.*)$", args, re.S)
@@ -215,16 +302,29 @@ def match_name(query: str, names: dict[str, str]) -> str | None:
 STRINGS = {
     "en": {
         "help": (
-            "*Hakanban* 📋\n"
-            "Start a message with *{t}* to talk to the board:\n"
-            "• {t} Buy milk #home @mike due:tomorrow >Doing\n"
-            "• {t} list [list] · {t} today · {t} overdue\n"
-            "• {t} done 12 · {t} move 12 doing\n"
-            "• {t} due 12 friday (or none)\n"
-            "• {t} comment 12 text · {t} show 12\n"
-            "• {t} boards · {t} board name · {t} help\n"
-            "Several lines = several cards. Everything not starting with *{t}* is ignored."
+            "*Hakanban* 📋 – all commands start with */{t}*\n\n"
+            "*Add cards*\n"
+            "/{t} Buy milk #home @mike due:friday >Doing\n"
+            "(more lines = more cards)\n\n"
+            "*Show*\n"
+            "/{t} list – all lists\n"
+            "/{t} list doing – one list\n"
+            "/{t} list #home @mike due:overdue – filter\n"
+            "   filters: #label · @person · due:overdue|today|week|none|<date> · is:done|open|all · or words\n"
+            "/{t} find milk – search\n"
+            "/{t} today · /{t} overdue · /{t} show 12\n\n"
+            "*Change*\n"
+            "/{t} done 12 · /{t} undone 12\n"
+            "/{t} move 12 doing\n"
+            "/{t} due 12 friday (or none)\n"
+            "/{t} comment 12 your text\n\n"
+            "*Other*\n"
+            "/{t} boards · /{t} board <name> · /{t} labels · /{t} help"
         ),
+        "labels": "*Labels* (use #name)\n{labels}\n\n*People* (use @name)\n{people}\n\nDue filters: due:overdue · today · week · none · 24.12.",
+        "no_results": "Nothing found 🔍",
+        "unknown_filter": "⚠️ Unknown {kind}: {names}. Try /{t} labels",
+        "list_header": "*{title}* ({count})",
         "added": "✅ Added #{n} *{title}* → {column}",
         "added_many": "✅ Added {count} cards → {column}",
         "no_board": "No board found. Create one in Hakanban first.",
@@ -237,8 +337,8 @@ STRINGS = {
         "due_set": "📅 #{n} *{title}* is due {due}",
         "due_cleared": "📅 Due date removed from #{n}.",
         "bad_date": "I didn't understand that date. Try: today, tomorrow, friday, +3d, 24.12.",
-        "usage": "Usage: {t} {usage}",
-        "unknown": "Unknown command “{name}”. Send: {t} help",
+        "usage": "Usage: /{t} {usage}",
+        "unknown": "Unknown command “{name}”. Send: /{t} help",
         "empty": "Nothing here 🎉",
         "today_title": "*Today* ({board})",
         "overdue_title": "⚠️ Overdue",
@@ -257,16 +357,29 @@ STRINGS = {
     },
     "de": {
         "help": (
-            "*Hakanban* 📋\n"
-            "Beginne eine Nachricht mit *{t}*, um das Board zu steuern:\n"
-            "• {t} Milch kaufen #haushalt @mike due:morgen >Heute\n"
-            "• {t} liste [Liste] · {t} heute · {t} overdue\n"
-            "• {t} erledigt 12 · {t} move 12 doing\n"
-            "• {t} due 12 freitag (oder none)\n"
-            "• {t} kommentar 12 Text · {t} zeige 12\n"
-            "• {t} boards · {t} board Name · {t} hilfe\n"
-            "Mehrere Zeilen = mehrere Karten. Alles ohne *{t}* am Anfang wird ignoriert."
+            "*Hakanban* 📋 – alle Befehle beginnen mit */{t}*\n\n"
+            "*Karten anlegen*\n"
+            "/{t} Milch kaufen #haushalt @mike due:freitag >Doing\n"
+            "(mehrere Zeilen = mehrere Karten)\n\n"
+            "*Anzeigen*\n"
+            "/{t} liste – alle Listen\n"
+            "/{t} liste doing – eine Liste\n"
+            "/{t} liste #haushalt @mike due:overdue – filtern\n"
+            "   Filter: #label · @person · due:overdue|today|week|none|<Datum> · is:done|open|all · oder Wörter\n"
+            "/{t} suche milch – suchen\n"
+            "/{t} heute · /{t} overdue · /{t} zeige 12\n\n"
+            "*Ändern*\n"
+            "/{t} erledigt 12 · /{t} undone 12\n"
+            "/{t} move 12 doing\n"
+            "/{t} due 12 freitag (oder none)\n"
+            "/{t} kommentar 12 dein Text\n\n"
+            "*Sonstiges*\n"
+            "/{t} boards · /{t} board <Name> · /{t} labels · /{t} hilfe"
         ),
+        "labels": "*Labels* (mit #name)\n{labels}\n\n*Personen* (mit @name)\n{people}\n\nFälligkeit: due:overdue · today · week · none · 24.12.",
+        "no_results": "Nichts gefunden 🔍",
+        "unknown_filter": "⚠️ Unbekannt ({kind}): {names}. Siehe /{t} labels",
+        "list_header": "*{title}* ({count})",
         "added": "✅ Karte #{n} *{title}* → {column}",
         "added_many": "✅ {count} Karten angelegt → {column}",
         "no_board": "Kein Board gefunden. Lege zuerst eins in Hakanban an.",
@@ -279,8 +392,8 @@ STRINGS = {
         "due_set": "📅 #{n} *{title}* ist fällig am {due}",
         "due_cleared": "📅 Fälligkeit von #{n} entfernt.",
         "bad_date": "Das Datum habe ich nicht verstanden. Versuch: heute, morgen, freitag, +3d, 24.12.",
-        "usage": "Verwendung: {t} {usage}",
-        "unknown": "Unbekannter Befehl „{name}“. Sende: {t} hilfe",
+        "usage": "Verwendung: /{t} {usage}",
+        "unknown": "Unbekannter Befehl „{name}“. Sende: /{t} hilfe",
         "empty": "Nichts da 🎉",
         "today_title": "*Heute* ({board})",
         "overdue_title": "⚠️ Überfällig",

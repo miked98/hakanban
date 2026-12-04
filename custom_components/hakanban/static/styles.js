@@ -20,6 +20,11 @@ export const STYLES = `
   --hk-shadow-pop: 0 8px 12px rgba(9,30,66,.15), 0 0 1px rgba(9,30,66,.31);
   --hk-danger: #c9372c;
   --hk-gap: 8px;
+  /* System bars (status bar / gesture bar / cutouts): edge-to-edge apps like the HA companion app. */
+  --hk-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --hk-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --hk-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  --hk-safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
   display: block;
   color: var(--hk-text);
   font-family: Roboto, "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
@@ -57,7 +62,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* ---------------- app shell ---------------- */
 .hk-app { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; color: #fff; background-size: cover; }
 .hk-topbar {
-  flex: none; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  flex: none; height: calc(48px + var(--hk-safe-top)); display: flex; align-items: center; gap: 8px;
+  padding: var(--hk-safe-top) max(12px, var(--hk-safe-right)) 0 max(12px, var(--hk-safe-left));
   background: rgba(0,0,0,.32); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(255,255,255,.12);
 }
@@ -82,7 +88,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hk-count { background: #fff; color: #172b4d; border-radius: 10px; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 
 .hk-boardbar {
-  flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px; min-height: 56px;
+  flex: none; display: flex; align-items: center; gap: 8px; min-height: 56px;
+  padding: 10px max(16px, var(--hk-safe-right)) 10px max(16px, var(--hk-safe-left));
   background: rgba(0,0,0,.14); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
 .hk-board-title {
@@ -102,7 +109,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hk-host { flex: 1; min-height: 0; display: flex; position: relative; }
 .hk-host > hakanban-board { flex: 1; min-width: 0; }
 
-.hk-switcher-wrap { flex: none; display: flex; justify-content: center; padding: 8px 12px 12px; }
+.hk-switcher-wrap { flex: none; display: flex; justify-content: center; padding: 8px 12px calc(12px + var(--hk-safe-bottom)); }
 .hk-switcher {
   display: flex; gap: 4px; padding: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none;
   background: rgba(0,0,0,.55); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
@@ -121,7 +128,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------------- board ---------------- */
 .hk-board {
-  flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px 8px;
+  flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px max(16px, var(--hk-safe-right)) 8px max(16px, var(--hk-safe-left));
   overflow-x: auto; overflow-y: hidden; background-size: cover; background-position: center;
   scrollbar-color: rgba(255,255,255,.45) rgba(0,0,0,.2); scrollbar-width: thin;
 }
@@ -299,7 +307,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hk-swatch.on { box-shadow: 0 0 0 2px var(--hk-surface), 0 0 0 4px var(--hk-accent); }
 .hk-swatch:hover { filter: brightness(.9); }
 
-.hk-modal-back { position: fixed; inset: 0; z-index: 400; background: rgba(9,30,66,.65); overflow-y: auto; padding: 48px 12px; display: flex; justify-content: center; align-items: flex-start; }
+.hk-modal-back { position: fixed; inset: 0; z-index: 400; background: rgba(9,30,66,.65); overflow-y: auto; padding: calc(48px + var(--hk-safe-top)) 12px calc(24px + var(--hk-safe-bottom)); display: flex; justify-content: center; align-items: flex-start; }
 .hk-modal-back.hk-center { align-items: center; z-index: 600; }
 .hk-dialog { background: var(--hk-surface); color: var(--hk-text); border-radius: 12px; width: min(400px, 100%); padding: 20px; box-shadow: var(--hk-shadow-pop); }
 .hk-dialog h3 { margin: 0 0 8px; font-size: 18px; }
@@ -315,7 +323,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hk-qe-menu button:hover { background: rgba(0,0,0,.85); }
 
 /* ---------------- drawer ---------------- */
-.hk-drawer { position: absolute; top: 48px; right: 0; bottom: 0; width: min(340px, 100%); z-index: 300; background: var(--hk-surface); color: var(--hk-text); box-shadow: -8px 0 24px rgba(0,0,0,.25); display: flex; flex-direction: column; animation: hk-slide .18s ease-out; }
+.hk-drawer { position: absolute; top: calc(48px + var(--hk-safe-top)); right: 0; bottom: 0; width: min(340px, 100%); z-index: 300; background: var(--hk-surface); color: var(--hk-text); box-shadow: -8px 0 24px rgba(0,0,0,.25); display: flex; flex-direction: column; animation: hk-slide .18s ease-out; }
 .hk-drawer[hidden] { display: none; }
 @keyframes hk-slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .hk-drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--hk-border); }
@@ -412,6 +420,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .hk-col, .hk-add-col { flex-basis: 82vw; width: 82vw; scroll-snap-align: center; }
   .hk-col-placeholder { flex-basis: 82vw; }
   .hk-modal-back { padding: 0; }
+  .hk-cb-close { top: calc(10px + var(--hk-safe-top)); }
+  .hk-cardback:not(:has(.hk-cb-cover)) > .hk-cb-head { padding-top: calc(20px + var(--hk-safe-top)); }
+  .hk-cb-cover { height: calc(96px + var(--hk-safe-top)); }
   .hk-cardback { border-radius: 0; min-height: 100%; width: 100%; }
   .hk-cb-grid { grid-template-columns: 1fr; padding: 4px 16px 0 16px; }
   .hk-sec-head { margin-left: 0; }

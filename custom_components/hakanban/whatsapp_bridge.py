@@ -247,15 +247,17 @@ class WhatsAppBridge:
         try:
             if name == "add":
                 cards = [c for c in (cmd.parse_card_line(ln, today) for ln in args.splitlines()) if c]
-                return self._add_cards(board, cards) if cards else self._t("usage", usage="/add Buy milk #home due:friday")
-            if name == "list":
-                return self._list(board, args)
+                return self._add_cards(board, cards) if cards else self._t("usage", usage="add Buy milk #home due:friday")
+            if name == "labels":
+                return self._labels(board)
+            if name in ("list", "find"):
+                return self._list(board, args, today, search=name == "find")
             if name in ("today", "overdue"):
                 return self._today(board, today, only_overdue=name == "overdue")
             number, rest = cmd.split_number(args)
             card = self._find_card(board, number)
             if name in ("done", "undone", "move", "comment", "due", "show") and number is None:
-                return self._t("usage", usage=f"/{name} 12")
+                return self._t("usage", usage=f"{name} 12")
             if card is None:
                 return self._t("no_card", n=number)
             return self._card_command(name, board, card, rest, data, today)
@@ -279,7 +281,7 @@ class WhatsAppBridge:
             return self._t("moved", n=n, title=title, column=col["title"])
         if name == "comment":
             if not rest:
-                return self._t("usage", usage="/comment 12 text")
+                return self._t("usage", usage="comment 12 text")
             who = str(data.get("sender_name") or data.get("push_name") or data.get("name") or "").strip()
             author = f"WhatsApp · {who or _digits(data.get('sender_number'))[-4:]}"
             self.manager.add_comment(card["id"], rest, author=author)
@@ -342,15 +344,71 @@ class WhatsAppBridge:
             return self._t("added_many", count=len(out), column=col_title)
         return "\n".join(out + notes)
 
-    def _list(self, board: dict, args: str) -> str:
+    def _labels(self, board: dict) -> str:
+        labels = ", ".join(f"#{l['name']}" for l in board.get("label_defs", []) if l.get("name")) or "–"
+        people = ", ".join(f"@{n.split()[0].lower()}" for n in self._people().values()) or "–"
+        return self._t("labels", labels=labels, people=people)
+
+    def _list(self, board: dict, args: str, today: dt.date, search: bool = False) -> str:
         cols = self._columns(board)
-        if args.strip():
-            col = self._find_column(board, args)
-            if col is None:
-                return self._t("no_column", name=args, lists=", ".join(c["title"] for c in cols))
-            cards = self.manager.cards_in_column(col["id"])
+        q = cmd.parse_list_args(args, today)
+        col_names = {c["id"]: c["title"] for c in cols}
+
+        # Free text is a list name first ("list doing"), otherwise a search ("list milk").
+        column = None
+        text = q.text
+        if text and not search:
+            cid = cmd.match_name(text, col_names)
+            if cid:
+                column, text = next(c for c in cols if c["id"] == cid), ""
+
+        if not q.filtered and not text and not search:
+            return self._list_overview(board, cols, column)
+
+        labels = {l["id"]: l["name"] for l in board.get("label_defs", []) if l.get("name")}
+        label_ids, bad_labels = [], []
+        for name in q.labels:
+            lid = cmd.match_name(name, labels)
+            (label_ids if lid else bad_labels).append(lid or f"#{name}")
+        people = self._people()
+        first_names = {pid: n.split()[0] for pid, n in people.items()}
+        person_ids, bad_people = [], []
+        for name in q.people:
+            pid = cmd.match_name(name, first_names) or cmd.match_name(name, people)
+            (person_ids if pid else bad_people).append(pid or f"@{name}")
+        if bad_labels or bad_people:
+            return self._t("unknown_filter", kind="label/person", names=", ".join(bad_labels + bad_people))
+
+        status = q.status or ("all" if search or column else "open")
+        parts: list[str] = []
+        total = 0
+        for col in ([column] if column else cols):
+            lines = []
+            for c in self.manager.cards_in_column(col["id"]):
+                done = c.get("status") == "completed"
+                if (status == "open" and done) or (status == "done" and not done):
+                    continue
+                if label_ids and not set(label_ids) & set(c.get("labels", [])):
+                    continue
+                if person_ids and not set(person_ids) & set(c.get("assignees", [])):
+                    continue
+                if q.due and not cmd.due_matches(c, q.due, today):
+                    continue
+                if text and not cmd.text_matches(c, text):
+                    continue
+                lines.append(cmd.card_line(c))
+            if lines:
+                total += len(lines)
+                shown = lines[:20]
+                more = f"\n… +{len(lines) - 20}" if len(lines) > 20 else ""
+                parts.append(self._t("list_header", title=col["title"], count=len(lines)) + "\n" + "\n".join(shown) + more)
+        return "\n\n".join(parts) if parts else self._t("no_results")
+
+    def _list_overview(self, board: dict, cols: list[dict], column: dict | None) -> str:
+        if column:
+            cards = self.manager.cards_in_column(column["id"])
             body = "\n".join(cmd.card_line(c) for c in cards[:40]) or self._t("empty")
-            return f"*{col['title']}*\n{body}"
+            return f"*{column['title']}*\n{body}"
         parts = []
         for col in cols:
             cards = self.manager.cards_in_column(col["id"])
