@@ -1,5 +1,7 @@
 # Hakanban
 
+> **Fork notice:** this is a fork of [neilellis/hakanban](https://github.com/neilellis/hakanban) with a Trello-cloud style UI (v0.2), attachments and a WhatsApp bridge.
+
 **A Trello-style Kanban board that lives *inside* Home Assistant.**
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
@@ -48,6 +50,24 @@ v1 ships the **Core + multi-line paste** scope:
   resource) **+** an **embeddable Lovelace card** for dashboards.
 
 ---
+
+## What's new in this fork (0.2)
+
+- **Trello-cloud look**: translucent header, board backgrounds (gradients), rounded lists, card covers, label chips, member avatars (HA `person` entities), icon badges, bottom board switcher, dark mode that follows Home Assistant.
+- **Pointer-based drag & drop** (works on touch), tilted ghost card + placeholder, auto-scroll, collapsible lists, quick edit, list menu.
+- **Card back** with sidebar actions: members, labels (create/edit), checklist with progress, dates, cover, attachments, move, copy, archive; comments & activity.
+- **Filters** by label, member and due date; keyboard shortcuts (`/` search, `f` filters, `n` new card, `Ctrl+Z` undo).
+- **WhatsApp bridge**: add cards and run commands by WhatsApp message, photos become attachments, morning digest and due reminders. See below.
+
+## WhatsApp
+
+Requires the [`whatsapp` integration](https://github.com/FaserF/ha-whatsapp). Open **Settings → Devices & Services → Hakanban → Configure**, enable the bridge and list the allowed numbers (comma separated, with country code) and/or group IDs (`…@g.us`). Optional: default board/list, morning digest time (`HH:MM`), due reminders.
+
+```
+Buy milk #home @mike due:tomorrow >Doing     → creates a card (one per line)
+/list · /today · /done 12 · /move 12 doing · /due 12 friday · /comment 12 text · /show 12 · /boards · /help
++Call plumber                                 → in groups, only lines starting with + are cards
+```
 
 ## Installation
 

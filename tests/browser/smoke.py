@@ -1,0 +1,119 @@
+"""Browser smoke test + screenshots for the Hakanban frontend (mock HA, no Home Assistant needed).
+
+    python3 -m venv /tmp/pw && /tmp/pw/bin/pip install playwright && /tmp/pw/bin/playwright install chromium
+    /tmp/pw/bin/python tests/browser/smoke.py [outdir]
+"""
+import functools, http.server, sys, threading, pathlib
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/opencode/shots")
+OUT.mkdir(parents=True, exist_ok=True)
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a, **k):
+        pass
+
+handler = functools.partial(Quiet, directory=str(ROOT))
+
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{srv.server_port}/tests/browser/index.html"
+
+fails = []
+def check(name, cond):
+    print(("ok   " if cond else "FAIL ") + name)
+    if not cond: fails.append(name)
+
+def deep(page, expr):  # evaluate inside the board shadow root
+    return page.evaluate(f"(() => {{ const p = window.__panel; const b = p.shadowRoot.querySelector('hakanban-board'); return {expr}; }})()")
+
+with sync_playwright() as pw:
+    br = pw.chromium.launch()
+    for theme in ("light", "dark"):
+        pg = br.new_page(viewport={"width": 1400, "height": 850})
+        errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("console", lambda m: m.type == "error" and errs.append(m.text))
+        pg.goto(BASE + f"?theme={theme}")
+        pg.wait_for_function("window.__panel && window.__panel.shadowRoot.querySelector('hakanban-board')?.shadowRoot.querySelector('.hk-card')")
+        pg.screenshot(path=str(OUT / f"board-{theme}.png"))
+        n_cards = deep(pg, "b.shadowRoot.querySelectorAll('.hk-card').length")
+        check(f"{theme}: renders 7 cards", n_cards == 7)
+        if theme == "light":
+            # drag card 'Renew car insurance' (Doing) to Waiting column
+            card = pg.locator("hakanban-panel >> hakanban-board >> .hk-card", has_text="Renew car insurance")
+            target = pg.locator("hakanban-panel >> hakanban-board >> .hk-col", has_text="Waiting").locator(".hk-cards")
+            cb, tb = card.bounding_box(), target.bounding_box()
+            pg.mouse.move(cb["x"] + 60, cb["y"] + 20)
+            pg.mouse.down()
+            pg.mouse.move(cb["x"] + 100, cb["y"] + 40, steps=4)
+            pg.mouse.move(tb["x"] + 80, tb["y"] + 70, steps=12)
+            pg.screenshot(path=str(OUT / "dragging.png"))
+            pg.mouse.up()
+            pg.wait_for_timeout(200)
+            cols = deep(pg, "[...b.shadowRoot.querySelectorAll('.hk-col')].map(c => [c.dataset.col, c.querySelectorAll('.hk-card').length])")
+            check("drag card to another list", dict(cols).get("c3") == 2 and dict(cols).get("c2") == 1)
+            check("drag did not open modal", pg.locator("hakanban-card-detail").count() == 0)
+            # open card back
+            pg.locator("hakanban-panel >> hakanban-board >> .hk-card", has_text="Buy groceries").click()
+            pg.wait_for_selector("hakanban-card-detail >> .hk-cardback")
+            pg.screenshot(path=str(OUT / "cardback-light.png"))
+            pg.locator("hakanban-card-detail >> [data-act=labels].hk-side-btn").click()
+            pg.screenshot(path=str(OUT / "labels-pop.png"))
+            pg.keyboard.press("Escape")
+            pg.locator("hakanban-card-detail >> [data-act=members].hk-side-btn").click()
+            pg.locator("hakanban-card-detail >> .hk-pick-row").first.click()
+            pg.wait_for_timeout(150)
+            pg.keyboard.press("Escape"); pg.keyboard.press("Escape")
+            check("card back closes on Escape", pg.locator("hakanban-card-detail").count() == 0)
+            # attachments, collapse, quick edit
+            pg.locator("hakanban-panel >> hakanban-board >> .hk-card", has_text="Plan summer").click()
+            pg.locator("hakanban-card-detail >> .hk-side-btn[data-act=attach]").click()
+            pg.locator("hakanban-card-detail >> [data-url]").fill("https://example.com/a.jpg")
+            pg.keyboard.press("Enter")
+            pg.wait_for_selector("hakanban-card-detail >> .hk-attach")
+            pg.screenshot(path=str(OUT / "attachments.png"))
+            check("attachment added", pg.locator("hakanban-card-detail >> .hk-attach").count() == 1)
+            pg.keyboard.press("Escape")
+            pg.locator("hakanban-panel >> hakanban-board >> .hk-card", has_text="Paint the guest").hover()
+            pg.locator("hakanban-panel >> hakanban-board >> .hk-card", has_text="Paint the guest").locator(".hk-card-edit").click()
+            pg.screenshot(path=str(OUT / "quickedit.png"))
+            pg.keyboard.press("Control+A"); pg.keyboard.type("Paint the guest room (blue)"); pg.keyboard.press("Enter")
+            pg.wait_for_timeout(150)
+            check("quick edit renames", deep(pg, "b.shadowRoot.textContent.includes('(blue)')"))
+            pg.locator("hakanban-panel >> hakanban-board >> [data-act=colmenu]").nth(1).click()
+            pg.screenshot(path=str(OUT / "listmenu.png"))
+            pg.get_by_text("Collapse list").click()
+            check("list collapses", deep(pg, "b.shadowRoot.querySelectorAll('.hk-collapsed').length") == 1)
+            pg.screenshot(path=str(OUT / "collapsed.png"))
+            pg.locator("hakanban-panel >> hakanban-board >> [data-act=expand]").click()
+            # add card via composer, with multi-line paste
+            pg.locator("hakanban-panel >> hakanban-board >> .hk-addcard").first.click()
+            pg.keyboard.type("Call the plumber")
+            pg.keyboard.press("Enter")
+            pg.wait_for_timeout(150)
+            check("add card via composer", deep(pg, "b.shadowRoot.textContent.includes('Call the plumber')"))
+            # filters
+            pg.locator("hakanban-panel >> #filter-btn").click()
+            pg.screenshot(path=str(OUT / "filter-pop.png"))
+            pg.keyboard.press("Escape")
+            pg.locator("hakanban-panel >> [data-act=drawer]").first.click()
+            pg.screenshot(path=str(OUT / "drawer.png"))
+            pg.locator("hakanban-panel >> [data-act=new-board]").click()
+            pg.screenshot(path=str(OUT / "newboard.png"))
+        else:
+            pg.locator("hakanban-panel >> hakanban-board >> .hk-card", has_text="Buy groceries").click()
+            pg.wait_for_selector("hakanban-card-detail >> .hk-cardback")
+            pg.screenshot(path=str(OUT / "cardback-dark.png"))
+        check(f"{theme}: no console errors", not errs)
+        if errs: print(errs)
+    # mobile
+    pg = br.new_page(viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True)
+    pg.goto(BASE)
+    pg.wait_for_function("window.__panel && window.__panel.shadowRoot.querySelector('hakanban-board')?.shadowRoot.querySelector('.hk-card')")
+    pg.screenshot(path=str(OUT / "mobile.png"))
+    br.close()
+
+print("FAILED: %s" % fails if fails else "all ok")
+sys.exit(1 if fails else 0)

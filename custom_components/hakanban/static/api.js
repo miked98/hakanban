@@ -84,6 +84,12 @@ export class HakanbanApi {
   addComment(card_id, text) {
     return this._send("add_comment", { card_id, text });
   }
+  addAttachment(card_id, url, name, mime) {
+    return this._send("add_attachment", { card_id, url, name: name || "", mime: mime || null });
+  }
+  removeAttachment(card_id, attachment_id) {
+    return this._send("remove_attachment", { card_id, attachment_id });
+  }
   addChecklist(card_id, title) {
     return this._send("add_checklist", { card_id, title });
   }

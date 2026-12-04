@@ -42,6 +42,8 @@ frontend (panel + Lovelace card). Everything below is the source of truth.
         { "id": "<id>", "title": "Steps", "items": [ { "id": "<id>", "text": "x", "done": false } ] }
       ],
       "comments": [ { "id": "<id>", "author": "Neil", "ts": "<iso8601>", "text": "..." } ],
+      "attachments": [ { "id": "<id>", "name": "photo.jpg", "url": "/local/hakanban/x.jpg", "mime": "image/jpeg", "ts": "<iso8601>" } ],
+      "reminded": "<due value a WhatsApp reminder was sent for>",
       "cover": null,
       "archived": false,
       "created": "<iso8601>",
@@ -104,6 +106,8 @@ optimistic update and reconcile on the next push.
 | `hakanban/update_label` | `board_id`, `label_id`, `name?`, `color?` | label |
 | `hakanban/delete_label` | `board_id`, `label_id` | `{deleted: label_id}` |
 | `hakanban/add_comment` | `card_id`, `text` | comment |
+| `hakanban/add_attachment` | `card_id`, `url`, `name?`, `mime?` | attachment |
+| `hakanban/remove_attachment` | `card_id`, `attachment_id` | `{ok}` |
 | `hakanban/add_checklist` | `card_id`, `title` | checklist |
 | `hakanban/add_check_item` | `card_id`, `checklist_id`, `text` | item |
 | `hakanban/toggle_check_item` | `card_id`, `checklist_id`, `item_id`, `done` | `{ok:true}` |
@@ -147,3 +151,13 @@ each column entity (Assist / voice).
   (summary `#<number> <title>`); a date-only due is an all-day event, a due with a time is a
   one-hour block. Read-only view over `HakanbanData`, so dated cards appear in HA's Calendar
   panel / dashboard card and are Assist-queryable and automatable.
+
+## WhatsApp bridge (`whatsapp_bridge.py`, `commands.py`)
+
+Optional; enabled in the integration options. Listens to the `whatsapp_message_received` event of the
+`whatsapp` integration, serves only allow-listed numbers / group JIDs, and answers through
+`whatsapp.send_message` (+ `send_reaction`). Plain text creates cards (one per line; in groups only lines
+starting with `+`), `/commands` manage them. Card tokens: `#label @person due:friday >List`.
+Commands: `/help /boards /board /list /today /overdue /add /done /undone /move /due /comment /show`
+(German aliases supported). Incoming photos (`media_url`) are saved to `/config/www/hakanban/` and attached
+to a new card as an attachment + cover. Outbound: optional morning digest (HH:MM) and due-time reminders.

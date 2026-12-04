@@ -1,16 +1,20 @@
-// <hakanban-panel> — the full-page sidebar app. Home Assistant injects `hass`.
+// <hakanban-panel> — the full-page sidebar app. Home Assistant injects `hass`, `narrow`, `panel`.
 
 import { STYLES } from "./styles.js";
 import { HakanbanApi } from "./api.js";
-import { escapeHtml, contrastText, debounce } from "./util.js";
+import { icon } from "./icons.js";
+import { openPopover, closePopovers, confirmDialog } from "./ui.js";
+import {
+  escapeHtml,
+  contrastText,
+  debounce,
+  isDark,
+  listPeople,
+  avatarHtml,
+  BACKGROUNDS,
+  DEFAULT_BACKGROUND,
+} from "./util.js";
 import "./board-view.js";
-
-const BACKGROUNDS = [
-  "", "#0079bf", "#519839", "#b04632", "#89609e", "#cd5a91",
-  "#4bbf6b", "#00aecc", "#838c91",
-  "linear-gradient(135deg,#667eea,#764ba2)",
-  "linear-gradient(135deg,#f093fb,#f5576c)",
-];
 
 export class HakanbanPanel extends HTMLElement {
   constructor() {
@@ -18,14 +22,18 @@ export class HakanbanPanel extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._activeBoardId = localStorage.getItem("hakanban_active_board") || null;
     this._query = "";
-    this._activeLabels = new Set();
-    this._showFilter = false;
-    this._showBg = false;
+    this._labels = new Set();
+    this._members = new Set();
+    this._due = "";
+    this._drawer = false;
+    this._narrow = false;
     this._built = false;
+    this._renamingBoard = false;
   }
 
   set hass(hass) {
     this._hass = hass;
+    this.dataset.theme = isDark(hass, this) ? "dark" : "light";
     if (!this._api) {
       this._api = new HakanbanApi(hass);
       this._start();
@@ -34,6 +42,14 @@ export class HakanbanPanel extends HTMLElement {
       if (this._boardEl) this._boardEl.hass = hass;
     }
   }
+
+  set narrow(v) {
+    this._narrow = !!v;
+    if (this._built) this._renderHeader();
+  }
+
+  set panel(_) {}
+  set route(_) {}
 
   connectedCallback() {
     if (this._hass && !this._api) {
@@ -50,22 +66,35 @@ export class HakanbanPanel extends HTMLElement {
     }
   }
 
-  // Ctrl/⌘+Z = undo, Ctrl/⌘+Shift+Z or Ctrl+Y = redo. Skipped while typing in a
-  // field so the browser's native text undo keeps working.
+  // Ctrl/⌘+Z undo, Ctrl/⌘+Shift+Z or Ctrl+Y redo, "/" focus search, "f" filter, "n" new card.
   _setupKeyboard() {
     if (this._onKeydown) return;
     this._onKeydown = (e) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
-      const key = (e.key || "").toLowerCase();
-      if (key !== "z" && key !== "y") return;
       const target = (e.composedPath && e.composedPath()[0]) || e.target;
       const tag = (target && target.tagName) || "";
-      if (target && (target.isContentEditable || /^(input|textarea|select)$/i.test(tag))) return;
-      e.preventDefault();
-      if (key === "y" || (key === "z" && e.shiftKey)) {
-        if (this._data?.can_redo) this._api.redo();
-      } else if (this._data?.can_undo) {
-        this._api.undo();
+      const typing = target && (target.isContentEditable || /^(input|textarea|select)$/i.test(tag));
+      if (typing || document.querySelector("hakanban-card-detail")) return;
+      if (e.ctrlKey || e.metaKey) {
+        const key = (e.key || "").toLowerCase();
+        if (key !== "z" && key !== "y") return;
+        e.preventDefault();
+        if (key === "y" || (key === "z" && e.shiftKey)) {
+          if (this._data?.can_redo) this._api.redo();
+        } else if (this._data?.can_undo) {
+          this._api.undo();
+        }
+        return;
+      }
+      if (e.altKey) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        this.shadowRoot.getElementById("search")?.focus();
+      } else if (e.key === "f") {
+        e.preventDefault();
+        this._filterPop(this.shadowRoot.getElementById("filter-btn"));
+      } else if (e.key === "n") {
+        e.preventDefault();
+        this._boardEl?.openComposer();
       }
     };
     window.addEventListener("keydown", this._onKeydown);
@@ -79,8 +108,10 @@ export class HakanbanPanel extends HTMLElement {
       if (!this._activeBoardId || !payload.boards.find((b) => b.id === this._activeBoardId)) {
         this._activeBoardId = payload.boards[0]?.id || null;
       }
-      this._renderToolbar();
+      this._renderHeader();
+      this._renderSwitcher();
       this._renderBoard();
+      this._renderDrawer();
     });
   }
 
@@ -88,186 +119,358 @@ export class HakanbanPanel extends HTMLElement {
     return (this._data?.boards || []).find((b) => b.id === this._activeBoardId) || null;
   }
 
+  _filterCount() {
+    return this._labels.size + this._members.size + (this._due ? 1 : 0);
+  }
+
   _build() {
     this.shadowRoot.innerHTML = `<style>${STYLES}</style>
-      <div class="hk-root">
-        <div class="hk-toolbar" id="toolbar"></div>
-        <div id="filterbar"></div>
-        <div id="host" style="flex:1;min-height:0;display:flex"></div>
-      </div>`;
+      <div class="hk-app" id="app">
+        <header class="hk-topbar" id="topbar"></header>
+        <div class="hk-boardbar" id="boardbar"></div>
+        <div class="hk-host" id="host"></div>
+        <div class="hk-switcher-wrap" id="switcher"></div>
+        <aside class="hk-drawer" id="drawer" hidden></aside>
+      </div>
+      <div id="layer"></div>`;
+    this._layer = this.shadowRoot.getElementById("layer");
     this._boardEl = document.createElement("hakanban-board");
-    this._boardEl.style.flex = "1";
-    this._boardEl.style.minWidth = "0";
+    this._boardEl.setAttribute("bare", "");
     this._boardEl.api = this._api;
     this._boardEl.hass = this._hass;
     this.shadowRoot.getElementById("host").appendChild(this._boardEl);
     this._built = true;
+
+    const root = this.shadowRoot;
+    root.addEventListener("click", (e) => this._onClick(e));
+    root.getElementById("switcher").addEventListener("wheel", (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.currentTarget.querySelector(".hk-switcher").scrollLeft += e.deltaY;
+      }
+    }, { passive: true });
   }
 
-  _renderToolbar() {
+  _applyBackground() {
+    const app = this.shadowRoot.getElementById("app");
+    const b = this._activeBoard();
+    app.style.background = b?.background || DEFAULT_BACKGROUND;
+  }
+
+  // ---------------------------------------------------------- header
+  _renderHeader() {
+    const board = this._activeBoard();
+    const canUndo = !!this._data?.can_undo;
+    const canRedo = !!this._data?.can_redo;
+    const fc = this._filterCount();
+    this._applyBackground();
+
+    const top = this.shadowRoot.getElementById("topbar");
+    const hadFocus = this.shadowRoot.activeElement?.id === "search";
+    top.innerHTML = `
+      ${this._narrow ? `<button class="hk-gbtn icon" data-act="toggle-menu" aria-label="Open sidebar">${icon("menu", 20)}</button>` : ""}
+      <div class="hk-brand">${icon("board", 20)}<span>Hakanban</span></div>
+      <div class="hk-spacer"></div>
+      <label class="hk-search">${icon("search", 16)}<input id="search" type="search" placeholder="Search cards" value="${escapeHtml(this._query)}" autocomplete="off"></label>
+      <button class="hk-gbtn icon" id="undo-btn" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo" ${canUndo ? "" : "disabled"}>${icon("undo", 18)}</button>
+      <button class="hk-gbtn icon" id="redo-btn" data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" ${canRedo ? "" : "disabled"}>${icon("redo", 18)}</button>`;
+    const search = top.querySelector("#search");
+    if (hadFocus) {
+      search.focus();
+      search.setSelectionRange(search.value.length, search.value.length);
+    }
+    search.addEventListener(
+      "input",
+      debounce(() => {
+        this._query = search.value;
+        this._applyFilter();
+      }, 120)
+    );
+
+    const bar = this.shadowRoot.getElementById("boardbar");
+    if (!board) {
+      bar.innerHTML = "";
+      return;
+    }
+    const people = Object.fromEntries(listPeople(this._hass).map((p) => [p.id, p]));
+    const assigned = new Set();
+    (board.columns || []).forEach((col) => (col.cards || []).forEach((c) => (c.assignees || []).forEach((a) => assigned.add(a))));
+    const avatars = [...assigned]
+      .slice(0, 5)
+      .map((id) => avatarHtml(people[id] || { id, name: id.replace(/^person\./, "") }, 28))
+      .join("");
+
+    bar.innerHTML = `
+      ${
+        this._renamingBoard
+          ? `<input class="hk-title-input" id="board-title-input" value="${escapeHtml(board.title)}" maxlength="120">`
+          : `<button class="hk-board-title" data-act="rename-board" title="Rename board">${escapeHtml(board.title)}</button>`
+      }
+      <div class="hk-spacer"></div>
+      ${avatars ? `<div class="hk-avatars bar">${avatars}</div>` : ""}
+      <button class="hk-gbtn" id="filter-btn" data-act="filter">${icon("filter", 16)}<span class="lbl">Filters</span>${fc ? `<span class="hk-count">${fc}</span>` : ""}</button>
+      ${fc ? `<button class="hk-gbtn" data-act="clear-filters">${icon("x", 14)}<span class="lbl">Clear</span></button>` : ""}
+      <button class="hk-gbtn icon" id="menu-btn" data-act="drawer" aria-label="Board menu">${icon("more", 20)}</button>`;
+
+    const input = bar.querySelector("#board-title-input");
+    if (input) {
+      input.focus();
+      input.select();
+      const done = (save) => {
+        if (!this._renamingBoard) return;
+        this._renamingBoard = false;
+        const v = input.value.trim();
+        if (save && v && v !== board.title) this._api.updateBoard(board.id, { title: v });
+        this._renderHeader();
+      };
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") done(true);
+        else if (e.key === "Escape") done(false);
+      });
+      input.addEventListener("blur", () => done(true));
+    }
+  }
+
+  // ---------------------------------------------------------- switcher
+  _renderSwitcher() {
     const boards = this._data?.boards || [];
+    const el = this.shadowRoot.getElementById("switcher");
     const tabs = boards
       .map(
         (b) =>
-          `<button class="hk-tab ${b.id === this._activeBoardId ? "active" : ""}" data-board="${b.id}">${escapeHtml(b.title)}</button>`
+          `<button class="hk-switch-tab ${b.id === this._activeBoardId ? "active" : ""}" data-act="switch" data-id="${b.id}"><i style="background:${escapeHtml(b.background || DEFAULT_BACKGROUND)}"></i><span>${escapeHtml(b.title)}</span></button>`
       )
       .join("");
-    const canUndo = !!this._data?.can_undo;
-    const canRedo = !!this._data?.can_redo;
-    const tb = this.shadowRoot.getElementById("toolbar");
-    tb.innerHTML = `
-      <span class="hk-title">📋 Hakanban</span>
-      <div class="hk-board-tabs">${tabs}
-        <button class="hk-iconbtn" id="add-board" title="New board">+</button>
-      </div>
-      <button class="hk-iconbtn" id="undo-btn" title="Undo (Ctrl/⌘+Z)" ${canUndo ? "" : "disabled"}>↶</button>
-      <button class="hk-iconbtn" id="redo-btn" title="Redo (Ctrl/⌘+Shift+Z)" ${canRedo ? "" : "disabled"}>↷</button>
-      <input class="hk-search" id="search" type="search" placeholder="Search cards…" value="${escapeHtml(this._query)}">
-      <button class="hk-iconbtn" id="filter-btn" title="Filter by label">⚑</button>
-      <button class="hk-iconbtn" id="bg-btn" title="Board background">🎨</button>
-      <button class="hk-iconbtn" id="edit-board" title="Rename board">✎</button>
-      <button class="hk-iconbtn" id="del-board" title="Delete board">🗑</button>`;
-
-    tb.querySelector("#undo-btn").addEventListener("click", () => this._api.undo());
-    tb.querySelector("#redo-btn").addEventListener("click", () => this._api.redo());
-
-    tb.querySelectorAll("[data-board]").forEach((el) => {
-      el.addEventListener("click", () => {
-        // Nothing to do when re-selecting the active tab; skip the re-render.
-        if (el.dataset.board === this._activeBoardId) return;
-        this._activeBoardId = el.dataset.board;
-        localStorage.setItem("hakanban_active_board", el.dataset.board);
-        this._activeLabels.clear();
-        this._renderToolbar();
-        this._renderBoard();
-      });
-    });
-
-    tb.querySelector("#add-board").addEventListener("click", async () => {
-      const board = await this._api.createBoard("New Board");
-      this._activeBoardId = board.id;
-      localStorage.setItem("hakanban_active_board", board.id);
-    });
-    tb.querySelector("#edit-board").addEventListener("click", () => {
-      const board = this._activeBoard();
-      if (board) this._openRenameDialog(board.id);
-    });
-    tb.querySelector("#del-board").addEventListener("click", () => {
-      const board = this._activeBoard();
-      if (board && confirm(`Delete board "${board.title}" and all its cards?`))
-        this._api.deleteBoard(board.id);
-    });
-    tb.querySelector("#filter-btn").addEventListener("click", () => {
-      this._showFilter = !this._showFilter;
-      this._showBg = false;
-      this._renderFilterbar();
-    });
-    tb.querySelector("#bg-btn").addEventListener("click", () => {
-      this._showBg = !this._showBg;
-      this._showFilter = false;
-      this._renderFilterbar();
-    });
-
-    const search = tb.querySelector("#search");
-    const apply = debounce(() => {
-      this._query = search.value;
-      this._applyFilter();
-    }, 150);
-    search.addEventListener("input", apply);
-
-    this._renderFilterbar();
+    el.innerHTML = `<div class="hk-switcher">${tabs}<button class="hk-switch-tab add" id="new-board-btn" data-act="new-board" aria-label="Create board">${icon("plus", 16)}<span>New board</span></button></div>`;
+    const active = el.querySelector(".active");
+    if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
-  _renderFilterbar() {
-    const bar = this.shadowRoot.getElementById("filterbar");
+  // ---------------------------------------------------------- drawer
+  _renderDrawer() {
+    const d = this.shadowRoot.getElementById("drawer");
     const board = this._activeBoard();
-    if (!board) { bar.innerHTML = ""; return; }
-    let html = "";
-    if (this._showFilter) {
-      const chips = (board.labels || [])
+    d.hidden = !this._drawer || !board;
+    if (d.hidden) return;
+    const cards = (board.columns || []).reduce((n, c) => n + (c.cards || []).length, 0);
+    d.innerHTML = `
+      <div class="hk-drawer-head"><h3>Menu</h3><button class="hk-icon-sm" data-act="drawer" aria-label="Close menu">${icon("x", 18)}</button></div>
+      <div class="hk-drawer-body">
+        <section>
+          <h4>${icon("palette", 16)}Change background</h4>
+          <div class="hk-bg-grid">${BACKGROUNDS.map(
+            (bg) => `<button class="hk-bg ${bg === (board.background || DEFAULT_BACKGROUND) ? "on" : ""}" data-act="bg" data-bg="${escapeHtml(bg)}" style="background:${escapeHtml(bg)}" aria-label="Background"></button>`
+          ).join("")}</div>
+        </section>
+        <section>
+          <h4>${icon("list", 16)}About this board</h4>
+          <p class="hk-muted">${(board.columns || []).length} lists · ${cards} cards</p>
+          <button class="hk-side-btn" data-act="rename-board">${icon("edit", 16)}<span>Rename board</span></button>
+        </section>
+        <section>
+          <h4>${icon("trash", 16)}Danger zone</h4>
+          <button class="hk-side-btn danger" data-act="delete-board">${icon("trash", 16)}<span>Delete board…</span></button>
+        </section>
+      </div>`;
+  }
+
+  // ---------------------------------------------------------- filter popover
+  _filterPop(anchor) {
+    const board = this._activeBoard();
+    if (!board || !anchor) return;
+    const draw = (body) => {
+      const labels = (board.labels || [])
         .map(
-          (l) =>
-            `<span class="hk-label-chip ${this._activeLabels.has(l.id) ? "selected" : ""}" data-flabel="${l.id}" style="background:${l.color};color:${contrastText(l.color)}">${escapeHtml(l.name || "·")}</span>`
+          (l) => `<button class="hk-label-pick sm ${this._labels.has(l.id) ? "on" : ""}" data-fl="${l.id}" style="background:${l.color};color:${contrastText(l.color)}">${escapeHtml(l.name || "\u00a0")}${this._labels.has(l.id) ? icon("check", 14) : ""}</button>`
         )
         .join("");
-      html = `<div class="hk-row" style="padding:8px 16px;border-bottom:1px solid var(--hk-divider)"><strong style="margin-right:6px">Labels:</strong>${chips || "<em>No labels yet</em>"} <button class="hk-btn secondary" data-clearf>Clear</button></div>`;
-    } else if (this._showBg) {
-      const sw = BACKGROUNDS.map(
-        (bg) =>
-          `<span data-bg="${bg}" title="${bg || "None"}" style="display:inline-block;width:28px;height:28px;border-radius:6px;cursor:pointer;border:1px solid var(--hk-divider);background:${bg || "var(--card-background-color)"}"></span>`
-      ).join("");
-      html = `<div class="hk-row" style="padding:8px 16px;border-bottom:1px solid var(--hk-divider)"><strong style="margin-right:6px">Background:</strong>${sw}</div>`;
-    }
-    bar.innerHTML = html;
+      const people = listPeople(this._hass);
+      const members = people
+        .map(
+          (p) => `<button class="hk-pick-row" data-fm="${escapeHtml(p.id)}">${avatarHtml(p, 24)}<span>${escapeHtml(p.name)}</span>${this._members.has(p.id) ? icon("check", 16) : ""}</button>`
+        )
+        .join("");
+      const dueOpts = [
+        ["", "Any"], ["overdue", "Overdue"], ["soon", "Due in the next day"], ["has", "Has a due date"], ["none", "No due date"],
+      ]
+        .map(([v, t]) => `<button class="hk-pick-row" data-fd="${v}"><span>${t}</span>${this._due === v ? icon("check", 16) : ""}</button>`)
+        .join("");
+      body.innerHTML = `
+        <div class="hk-field">Labels</div><div class="hk-pick">${labels || '<p class="hk-muted">No labels</p>'}</div>
+        ${members ? `<div class="hk-field">Members</div><div class="hk-pick">${members}</div>` : ""}
+        <div class="hk-field">Due date</div><div class="hk-pick">${dueOpts}</div>`;
+      body.querySelectorAll("[data-fl]").forEach((b) =>
+        b.addEventListener("click", () => {
+          const id = b.dataset.fl;
+          this._labels.has(id) ? this._labels.delete(id) : this._labels.add(id);
+          this._afterFilter(draw, body);
+        })
+      );
+      body.querySelectorAll("[data-fm]").forEach((b) =>
+        b.addEventListener("click", () => {
+          const id = b.dataset.fm;
+          this._members.has(id) ? this._members.delete(id) : this._members.add(id);
+          this._afterFilter(draw, body);
+        })
+      );
+      body.querySelectorAll("[data-fd]").forEach((b) =>
+        b.addEventListener("click", () => {
+          this._due = b.dataset.fd;
+          this._afterFilter(draw, body);
+        })
+      );
+    };
+    openPopover(this._layer, anchor, {
+      title: "Filter",
+      width: 320,
+      align: "right",
+      render: (body, close, place) => {
+        this._redrawFilter = () => { draw(body); place(); };
+        draw(body);
+      },
+      onClose: () => (this._redrawFilter = null),
+    });
+  }
 
-    bar.querySelectorAll("[data-flabel]").forEach((el) =>
-      el.addEventListener("click", () => {
-        const id = el.dataset.flabel;
-        this._activeLabels.has(id) ? this._activeLabels.delete(id) : this._activeLabels.add(id);
-        this._renderFilterbar();
+  _afterFilter(draw, body) {
+    this._applyFilter();
+    draw(body);
+    this._renderHeaderKeepPop();
+  }
+
+  _renderHeaderKeepPop() {
+    // Re-render only the board bar so the open popover (and its anchor) survive.
+    const prev = this.shadowRoot.getElementById("filter-btn");
+    const fc = this._filterCount();
+    if (!prev) return;
+    let badge = prev.querySelector(".hk-count");
+    if (fc && !badge) {
+      badge = document.createElement("span");
+      badge.className = "hk-count";
+      prev.appendChild(badge);
+    }
+    if (badge) {
+      if (fc) badge.textContent = fc;
+      else badge.remove();
+    }
+  }
+
+  // ---------------------------------------------------------- new board popover
+  _newBoardPop(anchor) {
+    let bg = BACKGROUNDS[Math.floor(Math.random() * 8)];
+    openPopover(this._layer, anchor, {
+      title: "Create board",
+      width: 320,
+      render: (body, close) => {
+        const draw = () => {
+          body.innerHTML = `
+            <div class="hk-bg-preview" style="background:${escapeHtml(bg)}"><div class="mini"><i></i><i></i><i></i></div></div>
+            <div class="hk-field">Background</div>
+            <div class="hk-bg-grid small">${BACKGROUNDS.map(
+              (b) => `<button class="hk-bg ${b === bg ? "on" : ""}" data-bg="${escapeHtml(b)}" style="background:${escapeHtml(b)}" aria-label="Background"></button>`
+            ).join("")}</div>
+            <label class="hk-field">Board title<input class="hk-input" data-t placeholder="e.g. Groceries" maxlength="120"></label>
+            <button class="hk-btn block" data-go>Create</button>`;
+          body.querySelectorAll("[data-bg]").forEach((b) =>
+            b.addEventListener("click", () => {
+              const val = body.querySelector("[data-t]").value;
+              bg = b.dataset.bg;
+              draw();
+              body.querySelector("[data-t]").value = val;
+              body.querySelector("[data-t]").focus();
+            })
+          );
+          const input = body.querySelector("[data-t]");
+          const go = async () => {
+            const title = input.value.trim();
+            if (!title) return input.focus();
+            const board = await this._api.createBoard(title, bg);
+            await this._api.createColumn(board.id, "To Do");
+            await this._api.createColumn(board.id, "Doing");
+            await this._api.createColumn(board.id, "Done");
+            this._activeBoardId = board.id;
+            localStorage.setItem("hakanban_active_board", board.id);
+            close();
+          };
+          body.querySelector("[data-go]").addEventListener("click", go);
+          input.addEventListener("keydown", (e) => e.key === "Enter" && go());
+        };
+        draw();
+        setTimeout(() => body.querySelector("[data-t]")?.focus(), 0);
+      },
+    });
+  }
+
+  // ---------------------------------------------------------- events
+  async _onClick(e) {
+    const el = e.target.closest("[data-act]");
+    if (!el) return;
+    const api = this._api;
+    const board = this._activeBoard();
+    switch (el.dataset.act) {
+      case "toggle-menu":
+        this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
+        break;
+      case "undo": api.undo(); break;
+      case "redo": api.redo(); break;
+      case "filter": this._filterPop(el); break;
+      case "clear-filters":
+        this._labels.clear(); this._members.clear(); this._due = "";
         this._applyFilter();
-      })
-    );
-    const clearf = bar.querySelector("[data-clearf]");
-    if (clearf) clearf.addEventListener("click", () => { this._activeLabels.clear(); this._renderFilterbar(); this._applyFilter(); });
-    bar.querySelectorAll("[data-bg]").forEach((el) =>
-      el.addEventListener("click", () => this._api.updateBoard(board.id, { background: el.dataset.bg || null }))
-    );
+        this._renderHeader();
+        break;
+      case "drawer":
+        this._drawer = !this._drawer;
+        this._renderDrawer();
+        break;
+      case "rename-board":
+        if (!board) break;
+        this._renamingBoard = true;
+        this._renderHeader();
+        break;
+      case "delete-board": {
+        if (!board) break;
+        const ok = await confirmDialog(this._layer, {
+          title: `Delete “${board.title}”?`,
+          message: "The board and all its lists and cards will be permanently deleted.",
+          confirmLabel: "Delete board",
+        });
+        if (ok) {
+          this._drawer = false;
+          api.deleteBoard(board.id);
+        }
+        break;
+      }
+      case "bg":
+        if (board) api.updateBoard(board.id, { background: el.dataset.bg });
+        break;
+      case "switch":
+        if (el.dataset.id === this._activeBoardId) break;
+        this._activeBoardId = el.dataset.id;
+        localStorage.setItem("hakanban_active_board", el.dataset.id);
+        this._labels.clear(); this._members.clear(); this._due = "";
+        closePopovers(this._layer);
+        this._renderHeader();
+        this._renderSwitcher();
+        this._renderBoard();
+        this._renderDrawer();
+        break;
+      case "new-board":
+        this._drawer = false;
+        this._renderDrawer();
+        this._newBoardPop(el);
+        break;
+    }
   }
 
   _applyFilter() {
-    if (this._boardEl) this._boardEl.filter = { query: this._query, labels: this._activeLabels };
-  }
-
-  // Modal rename, opened from the toolbar's ✎ button (keeps tab clicks for
-  // switching boards only, and avoids inline-edit clashes with re-render).
-  _openRenameDialog(boardId) {
-    const board = (this._data?.boards || []).find((b) => b.id === boardId);
-    if (!board) return;
-    this.shadowRoot.querySelector(".hk-dialog-back")?.remove(); // one at a time
-
-    const back = document.createElement("div");
-    back.className = "hk-modal-back hk-dialog-back";
-    back.innerHTML = `
-      <div class="hk-modal hk-dialog" role="dialog" aria-modal="true" style="width:min(420px,100%)">
-        <h2>Rename board</h2>
-        <div class="hk-row" style="margin-top:12px">
-          <input type="text" id="hk-rename-input" style="flex:1" value="${escapeHtml(board.title)}" maxlength="120">
-        </div>
-        <div class="hk-modal-actions">
-          <span class="grow"></span>
-          <button class="hk-btn secondary" id="hk-rename-cancel">Cancel</button>
-          <button class="hk-btn" id="hk-rename-save">Save</button>
-        </div>
-      </div>`;
-    this.shadowRoot.appendChild(back);
-
-    const input = back.querySelector("#hk-rename-input");
-    const close = () => back.remove();
-    const save = () => {
-      const v = input.value.trim();
-      if (v && v !== board.title) this._api.updateBoard(boardId, { title: v });
-      close();
-    };
-    back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
-    back.querySelector("#hk-rename-cancel").addEventListener("click", close);
-    back.querySelector("#hk-rename-save").addEventListener("click", save);
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); save(); }
-      else if (e.key === "Escape") { e.preventDefault(); close(); }
-    });
-    input.focus();
-    input.select();
+    if (this._boardEl)
+      this._boardEl.filter = { query: this._query, labels: this._labels, members: this._members, due: this._due };
   }
 
   _renderBoard() {
-    const board = this._activeBoard();
     if (!this._boardEl) return;
-    if (!board) {
-      this._boardEl.board = null;
-      return;
-    }
-    this._boardEl.filter = { query: this._query, labels: this._activeLabels };
+    const board = this._activeBoard();
+    this._boardEl.filter = { query: this._query, labels: this._labels, members: this._members, due: this._due };
     this._boardEl.board = board;
   }
 }

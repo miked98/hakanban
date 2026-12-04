@@ -11,11 +11,50 @@
     }
   },
   "services": {
-    "add_card": { "name": "Add card", "description": "Add a card to a Hakanban column." },
-    "move_card": { "name": "Move card", "description": "Move a card to another column." },
-    "update_card": { "name": "Update card", "description": "Update fields on an existing card." },
-    "add_comment": { "name": "Add comment", "description": "Append a comment to a card." },
-    "create_board": { "name": "Create board", "description": "Create a new Kanban board." },
-    "create_column": { "name": "Create column", "description": "Create a new column on a board." }
+    "add_card": {
+      "name": "Add card",
+      "description": "Add a card to a Hakanban column."
+    },
+    "move_card": {
+      "name": "Move card",
+      "description": "Move a card to another column."
+    },
+    "update_card": {
+      "name": "Update card",
+      "description": "Update fields on an existing card."
+    },
+    "add_comment": {
+      "name": "Add comment",
+      "description": "Append a comment to a card."
+    },
+    "create_board": {
+      "name": "Create board",
+      "description": "Create a new Kanban board."
+    },
+    "create_column": {
+      "name": "Create column",
+      "description": "Create a new column on a board."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "WhatsApp bridge",
+        "description": "Add cards and manage your board from WhatsApp, and get due reminders and a morning digest. Requires the WhatsApp integration. Only the numbers and groups listed below are served.",
+        "data": {
+          "whatsapp_enabled": "Enable WhatsApp bridge",
+          "whatsapp_allowed": "Allowed numbers / groups",
+          "whatsapp_account": "WhatsApp account (optional)",
+          "whatsapp_board": "Board (default: first board)",
+          "whatsapp_column": "Default list for new cards (default: first list)",
+          "whatsapp_digest_time": "Morning digest time, HH:MM (empty = off)",
+          "whatsapp_reminders": "Send due-time reminders",
+          "whatsapp_reminder_minutes": "Reminder lead time (minutes)"
+        },
+        "data_description": {
+          "whatsapp_allowed": "Comma separated. Phone numbers with country code (e.g. +49 170 1234567) and/or group IDs ending in @g.us. Digest and reminders go to the phone numbers."
+        }
+      }
+    }
   }
 }

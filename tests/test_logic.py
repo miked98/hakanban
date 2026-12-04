@@ -243,6 +243,17 @@ def run():
     check("undo on empty history returns False", mgr.undo() is False)
     check("redo refills from a drained undo", mgr.can_redo is True)
 
+    # Clearing: an explicit None removes a due date / cover (other fields ignore None).
+    cb = mgr.create_board("Clear test", seed=True)["id"]
+    ccol = mgr.boards[cb]["columns"][0]["id"]
+    cc = mgr.create_card(cb, ccol, "Dated", due="2026-12-04", cover="#4bce97")
+    mgr.update_card(cc["id"], due=None, cover=None, title=None)
+    check("update_card clears due on explicit None", mgr.cards[cc["id"]]["due"] is None)
+    check("update_card clears cover on explicit None", mgr.cards[cc["id"]]["cover"] is None)
+    check("update_card ignores None title", mgr.cards[cc["id"]]["title"] == "Dated")
+    cm = mgr.add_comment(cc["id"], "hi", author="Mike")
+    check("comment keeps the given author", cm["author"] == "Mike")
+
     failed = [n for n, ok in RESULTS if not ok]
     print()
     print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")

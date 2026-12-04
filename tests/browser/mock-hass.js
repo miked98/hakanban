@@ -7,50 +7,46 @@ function uid() {
 }
 
 function makeSeed() {
+  const labels = [
+    { id: "green", name: "Home", color: "#4bce97" },
+    { id: "yellow", name: "", color: "#f5cd47" },
+    { id: "orange", name: "Urgent", color: "#fea362" },
+    { id: "red", name: "Bug", color: "#f87168" },
+    { id: "purple", name: "Idea", color: "#9f8fef" },
+    { id: "blue", name: "", color: "#579dff" },
+  ];
   const board = {
     id: "b1",
-    title: "Demo Board",
-    background: "#0079bf",
+    title: "Family Board",
+    background: "linear-gradient(135deg,#0c66e4 0%,#6e5dc6 100%)",
     archived: false,
-    labels: [
-      { id: "green", name: "", color: "#61bd4f" },
-      { id: "red", name: "Bug", color: "#eb5a46" },
-      { id: "blue", name: "", color: "#0079bf" },
-    ],
-    columns: [
-      { id: "c1", title: "To Do", order: 0, archived: false, cards: [] },
-      { id: "c2", title: "Doing", order: 1000, archived: false, cards: [] },
-      { id: "c3", title: "Done", order: 2000, archived: false, cards: [] },
-    ],
+    labels,
+    columns: ["To Do", "Doing", "Waiting", "Done"].map((t, i) => ({ id: "c" + (i + 1), title: t, order: i * 1000, archived: false, cards: [] })),
   };
   let n = 0;
   const mk = (col, title, extra = {}) => ({
-    id: uid(),
-    board_id: "b1",
-    column_id: col,
-    order: 0,
-    number: ++n,
-    title,
-    description: extra.description || "",
-    labels: extra.labels || [],
-    assignees: [],
-    due: extra.due || null,
-    due_complete: false,
-    status: extra.status || "needs_action",
-    checklists: [],
-    comments: [],
-    cover: null,
-    archived: false,
+    id: uid(), board_id: "b1", column_id: col, order: 0, number: ++n, title,
+    description: extra.description || "", labels: extra.labels || [],
+    assignees: extra.assignees || [], due: extra.due || null, due_complete: !!extra.due_complete,
+    status: extra.status || "needs_action", checklists: extra.checklists || [],
+    comments: extra.comments || [], cover: extra.cover || null, archived: false, created: "2026-06-01T10:00:00",
   });
+  const cl = (title, items) => ({ id: uid(), title, items: items.map(([t, d]) => ({ id: uid(), text: t, done: d })) });
+  const d = (days) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
   board.columns[0].cards = [
-    mk("c1", "Buy milk", { labels: ["green"] }),
-    mk("c1", "Walk the dog", { due: "2026-06-10T09:00:00", labels: ["red"] }),
+    mk("c1", "Buy groceries for the weekend", { labels: ["green"], assignees: ["person.mike"], due: d(0), checklists: [cl("Shopping", [["Milk", true], ["Eggs", true], ["Bread", false], ["Coffee", false]])] }),
+    mk("c1", "Fix the leaking tap in the bathroom", { labels: ["orange", "red"], due: d(-2), description: "Needs a new washer.\n\n- measure\n- buy part" , assignees: ["person.lisa"]}),
+    mk("c1", "Plan summer holiday", { labels: ["purple", "blue"], cover: "#9f8fef", description: "Look at **flights** and hotels", comments: [{ id: "x1", author: "Mike", ts: "2026-06-02T09:00:00", text: "Maybe Italy?" }] }),
   ];
-  board.columns[1].cards = [mk("c2", "Write the report", { description: "**Important** task" })];
-  board.columns[2].cards = [mk("c3", "Ship it", { status: "completed" })];
-  // normalise order
+  board.columns[1].cards = [
+    mk("c2", "Renew car insurance", { labels: ["yellow"], due: d(3), assignees: ["person.mike", "person.lisa"] }),
+    mk("c2", "Paint the guest room", { cover: "linear-gradient(135deg,#f093fb,#f5576c)", checklists: [cl("Steps", [["Tape", true], ["Prime", true], ["Paint", true]])] }),
+  ];
+  board.columns[2].cards = [mk("c3", "Wait for parcel from DHL")];
+  board.columns[3].cards = [mk("c4", "Set up Home Assistant dashboard", { status: "completed", labels: ["blue"], due: d(-5), due_complete: true })];
   board.columns.forEach((col) => col.cards.forEach((cd, i) => (cd.order = i * 1000)));
-  return { boards: [board] };
+  const b2 = { id: "b2", title: "Groceries", background: "radial-gradient(at 25% 10%,#c6ffdd 0,transparent 50%),radial-gradient(at 80% 80%,#2193b0 0,transparent 55%),#0b3d4f", archived: false, labels: [], columns: [{ id: "g1", title: "Needed", order: 0, archived: false, cards: [] }] };
+  return { boards: [board, b2], can_undo: false, can_redo: false };
 }
 
 const state = makeSeed();
@@ -77,8 +73,8 @@ function reindex(cards) {
 
 const handlers = {
   get: () => JSON.parse(JSON.stringify(state)),
-  create_board: ({ title }) => {
-    const b = { id: uid(), title, background: null, archived: false, labels: [], columns: [] };
+  create_board: ({ title, background }) => {
+    const b = { id: uid(), title, background: background || null, archived: false, labels: [], columns: [] };
     state.boards.push(b);
     return b;
   },
@@ -135,7 +131,7 @@ const handlers = {
   },
   update_card: ({ card_id, ...fields }) => {
     const [, , card] = findCard(card_id);
-    Object.assign(card, fields);
+    Object.entries(fields).forEach(([k, v]) => { if (v !== undefined && k !== "id" && k !== "type") card[k] = v; });
     return card;
   },
   move_card: ({ card_id, to_column, position }) => {
@@ -176,6 +172,17 @@ const handlers = {
     const cm = { id: uid(), author: "Tester", ts: "2026-06-16T12:00:00", text };
     card.comments.push(cm);
     return cm;
+  },
+  add_attachment: ({ card_id, url, name, mime }) => {
+    const [, , card] = findCard(card_id);
+    const a = { id: uid(), name: name || url, url, mime: mime || null, ts: "2026-06-16T12:00:00" };
+    (card.attachments = card.attachments || []).push(a);
+    return a;
+  },
+  remove_attachment: ({ card_id, attachment_id }) => {
+    const [, , card] = findCard(card_id);
+    card.attachments = (card.attachments || []).filter((a) => a.id !== attachment_id);
+    return { ok: true };
   },
   add_checklist: ({ card_id, title }) => {
     const [, , card] = findCard(card_id);
@@ -220,6 +227,9 @@ window.__mockHass = {
       return Promise.resolve(() => {});
     },
   },
-  states: {},
-  themes: {},
+  states: {
+    "person.mike": { entity_id: "person.mike", state: "home", attributes: { friendly_name: "Mike" } },
+    "person.lisa": { entity_id: "person.lisa", state: "home", attributes: { friendly_name: "Lisa Meyer" } },
+  },
+  themes: { darkMode: new URLSearchParams(location.search).get("theme") === "dark" },
 };

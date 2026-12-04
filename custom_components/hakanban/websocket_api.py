@@ -322,7 +322,35 @@ def ws_delete_label(hass, connection, msg, manager: HakanbanData):
 )
 @_guard
 def ws_add_comment(hass, connection, msg, manager: HakanbanData):
-    return manager.add_comment(msg["card_id"], msg["text"])
+    author = connection.user.name if getattr(connection, "user", None) else None
+    return manager.add_comment(msg["card_id"], msg["text"], author=author)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/add_attachment",
+        vol.Required("card_id"): str,
+        vol.Required("url"): str,
+        vol.Optional("name"): str,
+        vol.Optional("mime"): vol.Any(str, None),
+    }
+)
+@_guard
+def ws_add_attachment(hass, connection, msg, manager: HakanbanData):
+    return manager.add_attachment(msg["card_id"], msg.get("name", ""), msg["url"], msg.get("mime"))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/remove_attachment",
+        vol.Required("card_id"): str,
+        vol.Required("attachment_id"): str,
+    }
+)
+@_guard
+def ws_remove_attachment(hass, connection, msg, manager: HakanbanData):
+    manager.remove_attachment(msg["card_id"], msg["attachment_id"])
+    return {"ok": True}
 
 
 @websocket_api.websocket_command(
@@ -388,6 +416,8 @@ _COMMANDS = (
     ws_update_label,
     ws_delete_label,
     ws_add_comment,
+    ws_add_attachment,
+    ws_remove_attachment,
     ws_add_checklist,
     ws_add_check_item,
     ws_toggle_check_item,

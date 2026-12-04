@@ -367,6 +367,7 @@ class HakanbanData:
             "status": fields.get("status", STATUS_NEEDS_ACTION),
             "checklists": [],
             "comments": [],
+            "attachments": [],
             "cover": fields.get("cover"),
             "archived": False,
             "created": _now(),
@@ -414,7 +415,7 @@ class HakanbanData:
             "title", "description", "labels", "assignees", "due",
             "due_complete", "status", "cover", "archived",
         ):
-            if key in fields and fields[key] is not None:
+            if key in fields and (fields[key] is not None or key in ("due", "cover")):
                 card[key] = fields[key]
         card["updated"] = _now()
 
@@ -552,3 +553,32 @@ class HakanbanData:
                         self._commit(card["board_id"])
                         return
         raise HakanbanError(f"Unknown check item {item_id}")
+
+    # ----------------------------------------------------------- attachments
+    @_undoable
+    def add_attachment(
+        self, card_id: str, name: str, url: str, mime: str | None = None
+    ) -> dict[str, Any]:
+        card = self._require_card(card_id)
+        attachment = {"id": _uid(), "name": name or url, "url": url, "mime": mime, "ts": _now()}
+        card.setdefault("attachments", []).append(attachment)
+        card["updated"] = _now()
+        self._commit(
+            card["board_id"], EVENT_CARD_UPDATED,
+            {"board_id": card["board_id"], "card_id": card_id, "action": "attachment_added"},
+        )
+        return attachment
+
+    @_undoable
+    def remove_attachment(self, card_id: str, attachment_id: str) -> None:
+        card = self._require_card(card_id)
+        card["attachments"] = [a for a in card.get("attachments", []) if a["id"] != attachment_id]
+        card["updated"] = _now()
+        self._commit(card["board_id"])
+
+    # ------------------------------------------------------------- reminders
+    def mark_reminded(self, card_id: str, due: str) -> None:
+        """Remember that a due reminder was sent for this exact due value (not undoable)."""
+        card = self._require_card(card_id)
+        card["reminded"] = due
+        self._commit(card["board_id"])
