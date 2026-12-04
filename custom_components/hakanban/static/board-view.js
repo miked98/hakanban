@@ -5,6 +5,7 @@ import { STYLES } from "./styles.js";
 import { HakanbanCardDetail } from "./card-detail.js";
 import { DragController } from "./drag.js";
 import { icon } from "./icons.js";
+import { logo } from "./logo.js";
 import { openMenu, closePopovers, confirmDialog } from "./ui.js";
 import {
   escapeHtml,
@@ -230,7 +231,7 @@ export class HakanbanBoard extends HTMLElement {
     this._surface.querySelectorAll(".hk-cards").forEach((el) => (listScroll[el.dataset.cards] = el.scrollTop));
 
     if (!b) {
-      this._surface.innerHTML = `<div class="hk-empty">${icon("board", 40)}<h3>No board selected</h3><p>Create or pick a board to get started.</p></div>`;
+      this._surface.innerHTML = `<div class="hk-empty">${logo(44)}<h3>No board selected</h3><p>Create or pick a board to get started.</p></div>`;
       return;
     }
     const labelById = Object.fromEntries((b.labels || []).map((l) => [l.id, l]));

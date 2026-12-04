@@ -14,7 +14,7 @@ SAVE_DELAY: Final = 2  # seconds — debounce writes to .storage/hakanban.json
 # Frontend / panel
 PANEL_URL_PATH: Final = "hakanban"
 PANEL_TITLE: Final = "Hakanban"
-PANEL_ICON: Final = "mdi:view-column"
+PANEL_ICON: Final = "hakanban:logo"  # custom icon set registered by static/logo.js
 STATIC_URL_BASE: Final = f"/{DOMAIN}_static"
 PANEL_JS_FILENAME: Final = "hakanban-panel.js"
 CARD_JS_FILENAME: Final = "hakanban-card.js"

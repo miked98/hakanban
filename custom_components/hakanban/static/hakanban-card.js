@@ -3,6 +3,7 @@
 
 import { HakanbanApi } from "./api.js";
 import { escapeHtml } from "./util.js";
+import "./logo.js"; // registers the `hakanban:` icon set used by the sidebar entry
 import "./board-view.js";
 
 class HakanbanCard extends HTMLElement {

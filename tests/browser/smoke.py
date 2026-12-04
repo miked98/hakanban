@@ -145,6 +145,14 @@ with sync_playwright() as pw:
     ctop = pg.evaluate("document.querySelector('hakanban-card-detail').shadowRoot.querySelector('.hk-cb-close').getBoundingClientRect().top")
     check("card back close button below status bar", ctop >= 44)
     pg.screenshot(path=str(OUT / "mobile-cardback.png"))
+    # logo: registered as HA icon set (sidebar uses `hakanban:logo`) and shown in the top bar
+    pg = br.new_page(viewport={"width": 1000, "height": 700})
+    pg.goto(BASE)
+    pg.wait_for_selector("hakanban-panel >> .hk-card")
+    icon = pg.evaluate("window.customIconsets.hakanban('logo').then(i => [i.path.slice(0, 12), i.viewBox, (i.path.match(/M/g) || []).length])")
+    check("hakanban:logo icon set registered", icon == ["M32,17.5c0-0", "0 0 52 52", 4])
+    check("top bar shows the logo", pg.locator("hakanban-panel >> .hk-brand svg[viewBox='0 0 52 52']").count() == 1)
+    pg.locator("hakanban-panel >> .hk-brand").screenshot(path=str(OUT / "brand.png"))
     # mobile
     pg = br.new_page(viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True)
     pg.goto(BASE)

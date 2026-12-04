@@ -3,6 +3,7 @@
 import { STYLES } from "./styles.js";
 import { HakanbanApi } from "./api.js";
 import { icon } from "./icons.js";
+import { logo } from "./logo.js";
 import { openPopover, closePopovers, confirmDialog } from "./ui.js";
 import {
   escapeHtml,
@@ -222,7 +223,7 @@ export class HakanbanPanel extends HTMLElement {
           ? '<ha-menu-button class="hk-menubtn"></ha-menu-button>'
           : `<button class="hk-gbtn icon" data-act="toggle-menu" title="Sidebar toggle" aria-label="Sidebar toggle">${icon("menu", 20)}</button>`
       }
-      <div class="hk-brand">${icon("board", 20)}<span>Hakanban</span></div>
+      <div class="hk-brand">${logo(22)}<span>Hakanban</span></div>
       <div class="hk-spacer"></div>
       <label class="hk-search">${icon("search", 16)}<input id="search" type="search" placeholder="Search cards" value="${escapeHtml(this._query)}" autocomplete="off"></label>
       <button class="hk-gbtn icon" id="undo-btn" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo" ${canUndo ? "" : "disabled"}>${icon("undo", 18)}</button>
