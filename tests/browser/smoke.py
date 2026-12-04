@@ -108,6 +108,14 @@ with sync_playwright() as pw:
             pg.screenshot(path=str(OUT / "cardback-dark.png"))
         check(f"{theme}: no console errors", not errs)
         if errs: print(errs)
+    # with HA's own <ha-menu-button> defined, the panel uses it and hands it hass/narrow
+    pg = br.new_page(viewport={"width": 1000, "height": 700})
+    pg.add_init_script("customElements.define('ha-menu-button', class extends HTMLElement { constructor(){ super(); this.attachShadow({mode:'open'}).innerHTML='<button title=\"Sidebar toggle\">=</button>'; } })")
+    pg.goto(BASE)
+    pg.wait_for_selector("hakanban-panel >> .hk-card")
+    check("uses ha-menu-button when available", pg.locator("hakanban-panel >> ha-menu-button").count() == 1
+          and pg.evaluate("!!window.__panel.shadowRoot.querySelector('ha-menu-button').hass"))
+    pg.screenshot(path=str(OUT / "menubtn.png"))
     # mobile
     pg = br.new_page(viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True)
     pg.goto(BASE)

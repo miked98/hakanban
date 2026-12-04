@@ -153,15 +153,20 @@ class WhatsAppBridge:
             if not self._is_allowed(is_group, chat_key, sender):
                 _LOGGER.debug("Ignoring WhatsApp message from a chat that is not on the allow-list")
                 return
+            if not str(data.get("content") or data.get("text") or data.get("message") or data.get("caption") or "").strip() and not data.get("media_url"):
+                return
 
             msg_id = str(data.get("id") or data.get("message_id") or "") or None
-            text = str(data.get("text") or data.get("message") or data.get("caption") or "")
+            # The whatsapp integration puts the message text in "content" (older versions: "text"/"message").
+            text = str(data.get("content") or data.get("text") or data.get("message") or data.get("caption") or "")
             media_url = data.get("media_url")
-            kind = str(data.get("type") or "").lower()
+            mime = str(data.get("media_mimetype") or data.get("mimetype") or data.get("mime_type") or "")
+            kind = str(data.get("media_type") or data.get("type") or "").lower()
             today = dt_util.now().date()
+            _LOGGER.debug("WhatsApp event: group=%s allowed=%s media=%s", is_group, self._is_allowed(is_group, chat_key, sender), bool(media_url))
 
-            if media_url and kind in ("image", "imagemessage", "photo"):
-                reply = await self._handle_photo(data, media_url, text, today, is_group)
+            if media_url and (kind in ("image", "imagemessage", "photo") or mime.startswith("image/")):
+                reply = await self._handle_photo(data, media_url, str(data.get("caption") or text), today, is_group)
             else:
                 parsed = cmd.parse(
                     text, today, in_group=is_group, trigger=self.trigger,
@@ -389,7 +394,7 @@ class WhatsAppBridge:
             return self._t("no_column", name=nc.column, lists=", ".join(c["title"] for c in self._columns(board)))
         card = self.manager.create_card(board["id"], col["id"], nc.title, due=nc.due)
         try:
-            local_url, mime = await self._download(url, data.get("mimetype") or data.get("mime_type"))
+            local_url, mime = await self._download(url, data.get("media_mimetype") or data.get("mimetype") or data.get("mime_type"))
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Could not download WhatsApp media for card %s", card["number"], exc_info=True)
             return self._t("photo_failed", n=card["number"])

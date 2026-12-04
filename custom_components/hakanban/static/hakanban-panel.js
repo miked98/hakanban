@@ -167,12 +167,21 @@ export class HakanbanPanel extends HTMLElement {
     const top = this.shadowRoot.getElementById("topbar");
     const hadFocus = this.shadowRoot.activeElement?.id === "search";
     top.innerHTML = `
-      ${this._narrow ? `<button class="hk-gbtn icon" data-act="toggle-menu" aria-label="Open sidebar">${icon("menu", 20)}</button>` : ""}
+      ${
+        customElements.get("ha-menu-button")
+          ? '<ha-menu-button class="hk-menubtn"></ha-menu-button>'
+          : `<button class="hk-gbtn icon" data-act="toggle-menu" title="Sidebar toggle" aria-label="Sidebar toggle">${icon("menu", 20)}</button>`
+      }
       <div class="hk-brand">${icon("board", 20)}<span>Hakanban</span></div>
       <div class="hk-spacer"></div>
       <label class="hk-search">${icon("search", 16)}<input id="search" type="search" placeholder="Search cards" value="${escapeHtml(this._query)}" autocomplete="off"></label>
       <button class="hk-gbtn icon" id="undo-btn" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo" ${canUndo ? "" : "disabled"}>${icon("undo", 18)}</button>
       <button class="hk-gbtn icon" id="redo-btn" data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" ${canRedo ? "" : "disabled"}>${icon("redo", 18)}</button>`;
+    const menuBtn = top.querySelector("ha-menu-button");
+    if (menuBtn) {
+      menuBtn.hass = this._hass;
+      menuBtn.narrow = this._narrow;
+    }
     const search = top.querySelector("#search");
     if (hadFocus) {
       search.focus();

@@ -80,7 +80,7 @@ def run():
         hass.sent.clear()
         if not raw:
             text = "kanban " + text
-        ev = {"text": text, "sender_number": sender, "id": "m1", **extra}
+        ev = {"content": text, "sender_number": sender, "id": "m1", **extra}
         if group:
             ev["raw"] = {"key": {"remoteJid": group}}
         asyncio.run(br._handle(ev))
@@ -88,6 +88,13 @@ def run():
 
     for other in ("hello there", "/help", "done 1", "weather today?"):
         check(f"ignores message not addressed to kanban: {other!r}", say(other, raw=True) == [] and not mgr.cards_in_board(bid))
+
+    hass.sent.clear()
+    asyncio.run(br._handle({"text": "kanban legacy text field", "sender_number": "491700000001", "id": "z"}))
+    check("legacy 'text' field still understood", any("legacy text field" in c["title"] for c in mgr.cards_in_board(bid)))
+    for c in list(mgr.cards_in_board(bid)):
+        mgr.delete_card(c["id"])
+    mgr.boards[bid]["card_seq"] = 0
 
     out = say("Buy milk #home @mike due:tomorrow")
     cards = mgr.cards_in_board(bid)

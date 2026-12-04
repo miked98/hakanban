@@ -61,6 +61,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: rgba(0,0,0,.32); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(255,255,255,.12);
 }
+.hk-menubtn { color: #fff; --icon-primary-color: #fff; --primary-text-color: #fff; --mdc-icon-button-size: 40px; flex: none; margin-left: -4px; }
 .hk-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; letter-spacing: -.01em; padding: 0 6px; }
 .hk-search {
   display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; width: min(360px, 40vw);
