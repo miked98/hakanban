@@ -17,9 +17,9 @@ export function renderMarkdown(text) {
   html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
   html = html.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/(?:[^\s<&"']|&amp;)+)/g,
+    /\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/(?:[^\s<&"']|&amp;)+)/g,
     (m, text, href, bare) => {
-      if (text) return `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+      if (href) return `<a href="${href}" target="_blank" rel="noopener noreferrer">${text || href}</a>`;
       const url = bare.replace(/[.,;:!?)]+$/, "");
       return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${bare.slice(url.length)}`;
     }
