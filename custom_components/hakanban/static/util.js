@@ -17,8 +17,12 @@ export function renderMarkdown(text) {
   html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
   html = html.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-    '<a href="$2" target="_blank" rel="noopener">$1</a>'
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/(?:[^\s<&"']|&amp;)+)/g,
+    (m, text, href, bare) => {
+      if (text) return `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+      const url = bare.replace(/[.,;:!?)]+$/, "");
+      return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${bare.slice(url.length)}`;
+    }
   );
   // unordered lists
   html = html.replace(/(?:^|\n)[-*] (.+)/g, "\n<li>$1</li>");

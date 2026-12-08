@@ -345,6 +345,7 @@ export class HakanbanCardDetail extends HTMLElement {
 
   async _onClick(e) {
     if (e.target.matches("[data-back]")) return this._close();
+    if (e.target.closest("a[href]")) return;
     const el = e.target.closest("[data-act]");
     if (!el) return;
     const c = this._card;
